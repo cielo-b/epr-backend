@@ -1,10 +1,9 @@
+import { NOTIFY } from '../common/i18n/texts';
 import { Controller, Get, Post, Patch, Param, UseGuards, Request, Body, Delete } from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PushNotificationService } from './push-notification.service';
 
 @Controller('notifications')
-@UseGuards(JwtAuthGuard)
 export class NotificationsController {
     constructor(
         private readonly notificationsService: NotificationsService,
@@ -43,12 +42,7 @@ export class NotificationsController {
 
     @Post('push/test')
     async testPush(@Request() req) {
-        await this.notificationsService.notifyUser(
-            req.user.id,
-            'Test Notification',
-            'If you see this, push notifications are working!',
-            'SUCCESS'
-        );
+        await this.notificationsService.notifyUser(req.user.id, NOTIFY.testTitle, NOTIFY.testBody, 'SUCCESS');
         return { message: 'Test notification sent' };
     }
 }

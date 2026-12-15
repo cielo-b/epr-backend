@@ -1,99 +1,120 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Presbytery } from '../entities/presbytery.entity';
+import { Parish } from '../entities/parish.entity';
+import { Community } from '../entities/community.entity';
+import { Member, MemberStatus } from '../entities/member.entity';
 import { CreatePresbyteryDto } from './dto/create-presbytery.dto';
 import { UpdatePresbyteryDto } from './dto/update-presbytery.dto';
+import { AccessScope } from '../common/access/access-scope.service';
 
 @Injectable()
 export class PresbyteriesService {
-    constructor(
-        @InjectRepository(Presbytery)
-        private presbyteryRepository: Repository<Presbytery>,
-    ) { }
+  constructor(
+    @InjectRepository(Presbytery) private presbyteryRepository: Repository<Presbytery>,
+    @InjectRepository(Parish) private parishRepository: Repository<Parish>,
+    @InjectRepository(Community) private communityRepository: Repository<Community>,
+    @InjectRepository(Member) private memberRepository: Repository<Member>,
+  ) {}
 
-    async create(createPresbyteryDto: CreatePresbyteryDto): Promise<Presbytery> {
-        const presbytery = this.presbyteryRepository.create(createPresbyteryDto);
-        return await this.presbyteryRepository.save(presbytery);
+  private visible(scope: AccessScope, id: string) {
+    return scope.all || scope.presbyteryId === id;
+  }
+
+  async create(dto: CreatePresbyteryDto): Promise<Presbytery> {
+    if (await this.presbyteryRepository.findOne({ where: { name: dto.name } })) {
+      throw new BadRequestException('A presbytery with this name already exists');
     }
+    return this.presbyteryRepository.save(this.presbyteryRepository.create(dto));
+  }
 
-    async findAll(): Promise<Presbytery[]> {
-        return await this.presbyteryRepository.find({
-            relations: ['parishes'],
-            order: { name: 'ASC' },
-        });
+  async findAll(scope: AccessScope): Promise<Presbytery[]> {
+    if (!scope.all && !scope.presbyteryId) return [];
+    return this.presbyteryRepository.find({
+      where: scope.all ? {} : { id: scope.presbyteryId },
+      relations: ['parishes'],
+      order: { name: 'ASC' },
+    });
+  }
+
+  async findOne(id: string, scope: AccessScope): Promise<Presbytery> {
+    const presbytery = this.visible(scope, id)
+      ? await this.presbyteryRepository.findOne({ where: { id }, relations: ['parishes'] })
+      : null;
+    if (!presbytery) throw new NotFoundException(`Presbytery with ID ${id} not found`);
+    return presbytery;
+  }
+
+  async update(id: string, dto: UpdatePresbyteryDto, scope: AccessScope): Promise<Presbytery> {
+    const presbytery = await this.findOne(id, scope);
+    Object.assign(presbytery, dto);
+    return this.presbyteryRepository.save(presbytery);
+  }
+
+  async remove(id: string, scope: AccessScope): Promise<void> {
+    const presbytery = await this.findOne(id, scope);
+    if (await this.parishRepository.count({ where: { presbyteryId: id } })) {
+      throw new BadRequestException('Move or delete this presbytery’s parishes first');
     }
+    await this.presbyteryRepository.remove(presbytery);
+  }
 
-    async findOne(id: string): Promise<Presbytery> {
-        const presbytery = await this.presbyteryRepository.findOne({
-            where: { id },
-            relations: ['parishes'],
-        });
+  /** Live counts from the registers (not the stored counters). */
+  private async counts(id: string) {
+    const parishes = await this.parishRepository.find({ where: { presbyteryId: id }, order: { name: 'ASC' } });
+    const ids = parishes.map((p) => p.id);
+    if (!ids.length) return { parishes, communities: 0, members: 0, perParish: [] as any[] };
+    const memberRows = await this.memberRepository
+      .createQueryBuilder('m')
+      .select('m.parishId', 'parishId')
+      .addSelect('COUNT(*)', 'count')
+      .where('m.parishId IN (:...ids)', { ids })
+      .andWhere('m.status = :status', { status: MemberStatus.ACTIVE })
+      .groupBy('m.parishId')
+      .getRawMany();
+    const communityRows = await this.communityRepository
+      .createQueryBuilder('c')
+      .select('c.parishId', 'parishId')
+      .addSelect('COUNT(*)', 'count')
+      .where('c.parishId IN (:...ids)', { ids })
+      .groupBy('c.parishId')
+      .getRawMany();
+    const by = (rows: any[]): Record<string, number> => Object.fromEntries(rows.map((r) => [r.parishId, Number(r.count)]));
+    const members = by(memberRows);
+    const communities = by(communityRows);
+    return {
+      parishes,
+      members: Object.values(members).reduce((a, b) => a + b, 0),
+      communities: Object.values(communities).reduce((a, b) => a + b, 0),
+      perParish: parishes.map((p) => ({
+        id: p.id,
+        name: p.name,
+        totalMembers: members[p.id] ?? 0,
+        totalCommunities: communities[p.id] ?? 0,
+      })),
+    };
+  }
 
-        if (!presbytery) {
-            throw new NotFoundException(`Presbytery with ID ${id} not found`);
-        }
+  async getStatistics(id: string, scope: AccessScope) {
+    const presbytery = await this.findOne(id, scope);
+    const c = await this.counts(id);
+    return {
+      id: presbytery.id,
+      name: presbytery.name,
+      totalParishes: c.parishes.length,
+      totalCommunities: c.communities,
+      totalMembers: c.members,
+      parishes: c.perParish,
+    };
+  }
 
-        return presbytery;
-    }
-
-    async update(
-        id: string,
-        updatePresbyteryDto: UpdatePresbyteryDto,
-    ): Promise<Presbytery> {
-        const presbytery = await this.findOne(id);
-        Object.assign(presbytery, updatePresbyteryDto);
-        return await this.presbyteryRepository.save(presbytery);
-    }
-
-    async remove(id: string): Promise<void> {
-        const presbytery = await this.findOne(id);
-        await this.presbyteryRepository.remove(presbytery);
-    }
-
-    async getStatistics(id: string): Promise<any> {
-        const presbytery = await this.findOne(id);
-
-        // Calculate statistics
-        const totalParishes = presbytery.parishes?.length || 0;
-        const totalCommunities = presbytery.parishes?.reduce(
-            (sum, parish) => sum + (parish.totalCommunities || 0),
-            0,
-        ) || 0;
-        const totalMembers = presbytery.parishes?.reduce(
-            (sum, parish) => sum + (parish.totalMembers || 0),
-            0,
-        ) || 0;
-
-        return {
-            id: presbytery.id,
-            name: presbytery.name,
-            totalParishes,
-            totalCommunities,
-            totalMembers,
-            parishes: presbytery.parishes?.map(p => ({
-                id: p.id,
-                name: p.name,
-                totalMembers: p.totalMembers,
-                totalCommunities: p.totalCommunities,
-            })),
-        };
-    }
-
-    async updateStatistics(id: string): Promise<Presbytery> {
-        const presbytery = await this.findOne(id);
-
-        // Recalculate statistics from parishes
-        presbytery.totalParishes = presbytery.parishes?.length || 0;
-        presbytery.totalCommunities = presbytery.parishes?.reduce(
-            (sum, parish) => sum + (parish.totalCommunities || 0),
-            0,
-        ) || 0;
-        presbytery.totalMembers = presbytery.parishes?.reduce(
-            (sum, parish) => sum + (parish.totalMembers || 0),
-            0,
-        ) || 0;
-
-        return await this.presbyteryRepository.save(presbytery);
-    }
+  async updateStatistics(id: string, scope: AccessScope): Promise<Presbytery> {
+    const presbytery = await this.findOne(id, scope);
+    const c = await this.counts(id);
+    presbytery.totalParishes = c.parishes.length;
+    presbytery.totalCommunities = c.communities;
+    presbytery.totalMembers = c.members;
+    return this.presbyteryRepository.save(presbytery);
+  }
 }

@@ -1,93 +1,71 @@
-import {
-    Controller,
-    Get,
-    Post,
-    Body,
-    Patch,
-    Param,
-    Delete,
-    Query,
-    UseGuards,
-} from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ParishesService } from './parishes.service';
 import { CreateParishDto } from './dto/create-parish.dto';
 import { UpdateParishDto } from './dto/update-parish.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePermission } from '../common/access/require-permission.decorator';
+import { Scope } from '../common/access/scope.decorator';
+import { AccessScope } from '../common/access/access-scope.service';
+import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
 
 @ApiTags('Parishes')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller('parishes')
 export class ParishesController {
-    constructor(private readonly parishesService: ParishesService) { }
+  constructor(private readonly parishesService: ParishesService) {}
 
-    @Post()
-    @ApiOperation({ summary: 'Create a new parish' })
-    @ApiResponse({ status: 201, description: 'Parish created successfully' })
-    create(@Body() createParishDto: CreateParishDto) {
-        return this.parishesService.create(createParishDto);
-    }
+  @Post()
+  @RequirePermission(R.PARISHES, A.CREATE)
+  create(@Body() dto: CreateParishDto, @Scope() scope: AccessScope) {
+    return this.parishesService.create(dto, scope);
+  }
 
-    @Get()
-    @ApiOperation({ summary: 'Get all parishes' })
-    @ApiQuery({ name: 'presbyteryId', required: false, description: 'Filter by presbytery ID' })
-    @ApiResponse({ status: 200, description: 'List of all parishes' })
-    findAll(@Query('presbyteryId') presbyteryId?: string) {
-        return this.parishesService.findAll(presbyteryId);
-    }
+  @Get()
+  @RequirePermission(R.PARISHES, A.VIEW)
+  @ApiQuery({ name: 'presbyteryId', required: false })
+  findAll(@Scope() scope: AccessScope, @Query('presbyteryId') presbyteryId?: string) {
+    return this.parishesService.findAll(scope, presbyteryId);
+  }
 
-    @Get('search')
-    @ApiOperation({ summary: 'Search parishes' })
-    @ApiQuery({ name: 'q', required: true, description: 'Search query' })
-    @ApiResponse({ status: 200, description: 'Search results' })
-    search(@Query('q') query: string) {
-        return this.parishesService.search(query);
-    }
+  @Get('search')
+  @RequirePermission(R.PARISHES, A.VIEW)
+  search(@Query('q') q: string, @Scope() scope: AccessScope) {
+    return this.parishesService.search(q, scope);
+  }
 
-    @Get('code/:code')
-    @ApiOperation({ summary: 'Get a parish by code' })
-    @ApiResponse({ status: 200, description: 'Parish details' })
-    @ApiResponse({ status: 404, description: 'Parish not found' })
-    findByCode(@Param('code') code: string) {
-        return this.parishesService.findByCode(code);
-    }
+  @Get('code/:code')
+  @RequirePermission(R.PARISHES, A.VIEW)
+  findByCode(@Param('code') code: string, @Scope() scope: AccessScope) {
+    return this.parishesService.findByCode(code, scope);
+  }
 
-    @Get(':id')
-    @ApiOperation({ summary: 'Get a parish by ID' })
-    @ApiResponse({ status: 200, description: 'Parish details' })
-    @ApiResponse({ status: 404, description: 'Parish not found' })
-    findOne(@Param('id') id: string) {
-        return this.parishesService.findOne(id);
-    }
+  @Get(':id')
+  @RequirePermission(R.PARISHES, A.VIEW)
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.parishesService.findOne(id, scope);
+  }
 
-    @Get(':id/statistics')
-    @ApiOperation({ summary: 'Get parish statistics' })
-    @ApiResponse({ status: 200, description: 'Parish statistics' })
-    getStatistics(@Param('id') id: string) {
-        return this.parishesService.getStatistics(id);
-    }
+  @Get(':id/statistics')
+  @RequirePermission(R.PARISHES, A.VIEW)
+  getStatistics(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.parishesService.getStatistics(id, scope);
+  }
 
-    @Patch(':id')
-    @ApiOperation({ summary: 'Update a parish' })
-    @ApiResponse({ status: 200, description: 'Parish updated successfully' })
-    @ApiResponse({ status: 404, description: 'Parish not found' })
-    update(@Param('id') id: string, @Body() updateParishDto: UpdateParishDto) {
-        return this.parishesService.update(id, updateParishDto);
-    }
+  @Patch(':id')
+  @RequirePermission(R.PARISHES, A.UPDATE)
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateParishDto, @Scope() scope: AccessScope) {
+    return this.parishesService.update(id, dto, scope);
+  }
 
-    @Patch(':id/update-statistics')
-    @ApiOperation({ summary: 'Recalculate parish statistics' })
-    @ApiResponse({ status: 200, description: 'Statistics updated successfully' })
-    updateStatistics(@Param('id') id: string) {
-        return this.parishesService.updateStatistics(id);
-    }
+  @Patch(':id/update-statistics')
+  @RequirePermission(R.PARISHES, A.VIEW)
+  updateStatistics(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.parishesService.updateStatistics(id, scope);
+  }
 
-    @Delete(':id')
-    @ApiOperation({ summary: 'Delete a parish' })
-    @ApiResponse({ status: 200, description: 'Parish deleted successfully' })
-    @ApiResponse({ status: 404, description: 'Parish not found' })
-    remove(@Param('id') id: string) {
-        return this.parishesService.remove(id);
-    }
+  @Delete(':id')
+  @RequirePermission(R.PARISHES, A.DELETE)
+  remove(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.parishesService.remove(id, scope);
+  }
 }

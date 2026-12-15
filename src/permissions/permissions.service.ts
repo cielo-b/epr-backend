@@ -3,7 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserPermission, PermissionResource, PermissionAction } from '../entities/user-permission.entity';
 import { CreatePermissionDto, UpdatePermissionDto, BulkCreatePermissionsDto } from './dto/permission.dto';
-import { User } from '../entities/user.entity';
+import { User, UserRole } from '../entities/user.entity';
+import { roleAllows } from '../common/access/access-policy';
 
 @Injectable()
 export class PermissionsService {
@@ -13,6 +14,47 @@ export class PermissionsService {
         @InjectRepository(User)
         private readonly usersRepository: Repository<User>,
     ) { }
+
+    /**
+     * Can `user` perform `action` on `resource`?
+     * - SUPERADMIN: always.
+     * - A custom role replaces the built-in role's default grants.
+     * - Direct UserPermission grants (not expired, not tied to one record) add on top.
+     * Hierarchy scope (which parish etc.) is checked separately by AccessScopeService.
+     */
+    async can(user: User, resource: PermissionResource, action: PermissionAction): Promise<boolean> {
+        if (user.role === UserRole.SUPERADMIN) return true;
+
+        if (user.customRole) {
+            const grant = (user.customRole.permissions || []).find((p) => p.resource === resource);
+            if (grant && (grant.actions.includes(action) || grant.actions.includes('ALL'))) return true;
+        } else if (roleAllows(user.role, resource, action)) {
+            return true;
+        }
+
+        const direct = await this.permissionsRepository
+            .createQueryBuilder('permission')
+            .where('permission.userId = :userId', { userId: user.id })
+            .andWhere('permission.resource = :resource', { resource })
+            .andWhere('permission.action = :action', { action })
+            .andWhere('permission.resourceId IS NULL')
+            .andWhere('(permission.expiresAt IS NULL OR permission.expiresAt > :now)', { now: new Date() })
+            .getOne();
+        return !!direct;
+    }
+
+    /** Every resource/action the user may use, for the frontend to hide what they cannot do. */
+    async effective(user: User): Promise<Record<string, string[]>> {
+        const out: Record<string, string[]> = {};
+        for (const resource of Object.values(PermissionResource)) {
+            const actions: string[] = [];
+            for (const action of Object.values(PermissionAction)) {
+                if (await this.can(user, resource, action)) actions.push(action);
+            }
+            if (actions.length) out[resource] = actions;
+        }
+        return out;
+    }
 
     /**
      * Check if user has permission for a specific action on a resource

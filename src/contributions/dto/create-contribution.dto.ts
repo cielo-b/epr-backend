@@ -1,18 +1,20 @@
-import { IsString, IsOptional, IsEnum, IsNumber, IsDateString, IsBoolean } from 'class-validator';
+import { IsString, IsOptional, IsEnum, IsNumber, IsDateString, IsBoolean, IsUUID, IsPositive, Length, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ContributionType, PaymentMethod } from '../../entities/contribution.entity';
 
 export class CreateContributionDto {
-    @ApiProperty({ description: 'Receipt number (unique)' })
+    @ApiPropertyOptional({ description: 'Receipt number (unique; generated if omitted)' })
+    @IsOptional()
     @IsString()
-    receiptNumber: string;
+    receiptNumber?: string;
 
     @ApiProperty({ description: 'Contribution type', enum: ContributionType })
     @IsEnum(ContributionType)
     type: ContributionType;
 
     @ApiProperty({ description: 'Amount' })
-    @IsNumber()
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @IsPositive()
     amount: number;
 
     @ApiProperty({ description: 'Date of contribution' })
@@ -21,17 +23,17 @@ export class CreateContributionDto {
 
     @ApiPropertyOptional({ description: 'Parish ID' })
     @IsOptional()
-    @IsString()
+    @IsUUID()
     parishId?: string;
 
     @ApiPropertyOptional({ description: 'Presbytery ID' })
     @IsOptional()
-    @IsString()
+    @IsUUID()
     presbyteryId?: string;
 
     @ApiPropertyOptional({ description: 'Member ID' })
     @IsOptional()
-    @IsString()
+    @IsUUID()
     memberId?: string;
 
     @ApiPropertyOptional({ description: 'Contributor name' })
@@ -68,18 +70,18 @@ export class CreateContributionDto {
     @IsBoolean()
     isAnonymous?: boolean;
 
-    @ApiPropertyOptional({ description: 'Collected by (User ID)' })
-    @IsOptional()
-    @IsString()
-    collectedBy?: string;
-
-    @ApiPropertyOptional({ description: 'Collector name' })
-    @IsOptional()
-    @IsString()
-    collectorName?: string;
-
     @ApiPropertyOptional({ description: 'Receipt issued', default: true })
     @IsOptional()
     @IsBoolean()
     receiptIssued?: boolean;
+
+    @ApiPropertyOptional({ description: 'Fund / project (default "general")' })
+    @IsOptional()
+    @IsString()
+    fund?: string;
+
+    @ApiPropertyOptional({ description: 'ISO currency code (default RWF)' })
+    @IsOptional()
+    @Matches(/^[A-Z]{3}$/)
+    currency?: string;
 }

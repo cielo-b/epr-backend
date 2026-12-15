@@ -1,15 +1,35 @@
-import { Injectable, ConflictException, NotFoundException, Inject } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Not, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
+import * as bcrypt from 'bcryptjs';
+import * as crypto from 'crypto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { ChangePasswordDto, UpdateMeDto } from './dto/update-me.dto';
 import { User, UserRole } from '../entities/user.entity';
 import { UserPermission } from '../entities/user-permission.entity';
 import { CreateSuperAdminDto } from '../auth/dto/create-superadmin.dto';
-import * as bcrypt from 'bcryptjs';
-
-import * as crypto from 'crypto';
 import { EmailService } from '../email/email.service';
+import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
+import { AccessLevel, canAssignRole, ROLE_LEVEL } from '../common/access/access-policy';
+
+const BCRYPT_ROUNDS = 12;
+const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
+
+/** Tokens are emailed in clear and stored only as a SHA-256 hash. */
+export function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+/** Fields safe to send to other users (no email, no permissions). */
+const DIRECTORY_FIELDS: (keyof User)[] = ['id', 'firstName', 'lastName', 'role', 'avatarUrl', 'parishId'];
 
 @Injectable()
 export class UsersService {
@@ -19,89 +39,110 @@ export class UsersService {
     @InjectRepository(UserPermission)
     private readonly userPermissionsRepository: Repository<UserPermission>,
     private readonly emailService: EmailService,
-  ) { }
+    private readonly scopeService: AccessScopeService,
+  ) {}
 
-  async create(createUserDto: CreateUserDto, createdById?: string | null) {
-    const existingUser = await this.usersRepository.findOne({
-      where: { email: createUserDto.email },
+  // ---------------------------------------------------------------- helpers
+
+  /** A user record is "in scope" when the unit it is attached to is. */
+  private userInScope(scope: AccessScope, user: Pick<User, 'presbyteryId' | 'parishId' | 'communityId' | 'role'>) {
+    if (scope.all) return true;
+    if (user.role === UserRole.SUPERADMIN || ROLE_LEVEL[user.role] === AccessLevel.SYNOD) return false;
+    if (user.communityId || user.parishId) {
+      return this.scopeService.covers(scope, { parishId: user.parishId, communityId: user.communityId });
+    }
+    return scope.level === AccessLevel.PRESBYTERY && !!user.presbyteryId && user.presbyteryId === scope.presbyteryId;
+  }
+
+  private async assertAssignable(actor: User, scope: AccessScope, dto: Partial<CreateUserDto>, target?: User) {
+    const role = dto.role ?? target?.role;
+    if (dto.role !== undefined && !canAssignRole(actor.role, dto.role)) {
+      throw new ForbiddenException('You cannot give a role above your own level');
+    }
+    if (dto.permissions !== undefined && actor.role !== UserRole.SUPERADMIN) {
+      throw new ForbiddenException('Only the system administrator can grant individual permissions');
+    }
+    if (dto.customRoleId !== undefined && actor.role !== UserRole.SUPERADMIN) {
+      throw new ForbiddenException('Only the system administrator can assign custom roles');
+    }
+    const placement = {
+      role,
+      presbyteryId: dto.presbyteryId ?? target?.presbyteryId,
+      parishId: dto.parishId ?? target?.parishId,
+      communityId: dto.communityId ?? target?.communityId,
+    } as User;
+    if (!scope.all) {
+      // Units must be inside the actor's own part of the church.
+      if (!placement.parishId && !placement.communityId && scope.level !== AccessLevel.PRESBYTERY) {
+        placement.parishId = scope.parishIds[0];
+        dto.parishId = placement.parishId;
+      }
+      if (!placement.presbyteryId && scope.presbyteryId) {
+        placement.presbyteryId = scope.presbyteryId;
+        dto.presbyteryId = scope.presbyteryId;
+      }
+      if (!this.userInScope(scope, placement)) {
+        throw new ForbiddenException('You can only manage users in your own part of the church');
+      }
+    }
+  }
+
+  private async issueToken(userId: string, ttlMs: number): Promise<string> {
+    const token = crypto.randomBytes(32).toString('hex');
+    await this.usersRepository.update(userId, {
+      resetToken: hashToken(token),
+      resetTokenExpires: new Date(Date.now() + ttlMs),
     });
+    return token;
+  }
 
-    if (existingUser) {
+  // ---------------------------------------------------------------- admin CRUD
+
+  async create(dto: CreateUserDto, actor: User | null, scope?: AccessScope) {
+    if (dto.role === UserRole.SUPERADMIN && actor) {
+      throw new ForbiddenException('The system administrator account cannot be created here');
+    }
+    if (actor && scope) await this.assertAssignable(actor, scope, dto);
+
+    const email = dto.email.trim().toLowerCase();
+    if (await this.usersRepository.findOne({ where: { email } })) {
       throw new ConflictException('User with this email already exists');
     }
 
-    // Prevent creating more than one Superadmin
-    if (createUserDto.role === UserRole.SUPERADMIN) {
-      const existingSuperadmin = await this.usersRepository.findOne({ where: { role: UserRole.SUPERADMIN } });
-      if (existingSuperadmin) {
-        throw new ConflictException('A Superadmin already exists');
-      }
-    }
+    const { permissions, password, ...data } = dto;
+    // Without a password the account is unusable until the invitation is accepted.
+    const hashedPassword = await bcrypt.hash(password || crypto.randomBytes(32).toString('hex'), BCRYPT_ROUNDS);
+    const saved = await this.usersRepository.save(
+      this.usersRepository.create({ ...data, email, password: hashedPassword, createdById: actor?.id ?? null }),
+    );
 
-    // Hash password if provided
-    let hashedPassword = '';
-    let resetToken = null;
-    let resetTokenExpires = null;
-
-    if (createUserDto.password) {
-      hashedPassword = await bcrypt.hash(createUserDto.password, 10);
-    } else {
-      // Generate setup token
-      const token = crypto.randomBytes(32).toString('hex');
-      resetToken = await bcrypt.hash(token, 10);
-      resetTokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-      // Set a random password hash so it's not empty but unusable
-      hashedPassword = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 10);
-
-      // Sending email must happen after saving user or simply using the token
-      // We'll store the UNHASHED token in memory to send it via email, 
-      // but in DB we store hashed token. Usually safer to just store random string unhashed for tokens if short lived? 
-      // Actually standard practice is: store hashed token in DB, send raw token to user.
-      // Wait, standard reset tokens usually stored hashed? Yes for security.
-
-      // But for simplicity/MVP, many just store the token directly.
-      // Let's stick to storing the token directly for now to avoid complexity of matching. 
-      // Actually, let's just store the raw token for now to be simple and reliable.
-      resetToken = token;
-    }
-
-    const user = this.usersRepository.create({
-      ...createUserDto,
-      password: hashedPassword,
-      createdById: createdById ?? null,
-      resetToken,
-      resetTokenExpires,
-    });
-    const savedUser = await this.usersRepository.save(user);
-
-    // If no password provided, send invitation email
-    if (!createUserDto.password && resetToken) {
-      // user.resetToken has the token value
-      await this.emailService.sendInvitation(savedUser.email, resetToken);
-    }
-
-    // Save permissions if provided
-    if (createUserDto.permissions && createUserDto.permissions.length > 0) {
-      const permissions = createUserDto.permissions.map((p) =>
-        this.userPermissionsRepository.create({
-          ...p,
-          user: savedUser,
-        }),
+    if (permissions?.length) {
+      await this.userPermissionsRepository.save(
+        permissions.map((p) => this.userPermissionsRepository.create({ ...p, userId: saved.id, grantedBy: actor?.id ?? null })),
       );
-      await this.userPermissionsRepository.save(permissions);
     }
-
-    // Return user with permissions
-    const createdUser = await this.findOne(savedUser.id);
-    const { password, ...safeUser } = createdUser;
-    return safeUser;
+    if (!password) {
+      const token = await this.issueToken(saved.id, INVITE_TTL_MS);
+      await this.emailService.sendInvitation(saved.email, token, saved.preferredLanguage ?? undefined, saved.firstName);
+    }
+    return this.findOne(saved.id);
   }
 
-  async findAll() {
-    return this.usersRepository.find({
+  async findAll(scope: AccessScope) {
+    const users = await this.usersRepository.find({
       where: { role: Not(UserRole.SUPERADMIN) },
-      relations: ['createdBy', 'permissions', 'customRole'],
+      relations: ['createdBy', 'customRole'],
       order: { createdAt: 'DESC' },
+    });
+    return users.filter((u) => this.userInScope(scope, u));
+  }
+
+  /** Minimal list of active users, for choosing chat partners and the like. */
+  async directory() {
+    return this.usersRepository.find({
+      where: { isActive: true, role: Not(UserRole.SUPERADMIN) },
+      select: DIRECTORY_FIELDS,
+      order: { firstName: 'ASC' },
     });
   }
 
@@ -110,125 +151,153 @@ export class UsersService {
       where: { id },
       relations: ['createdBy', 'permissions', 'customRole'],
     });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
+    if (!user) throw new NotFoundException('User not found');
     return user;
   }
 
+  async findOneScoped(id: string, scope: AccessScope) {
+    const user = await this.findOne(id);
+    if (!this.userInScope(scope, user)) throw new NotFoundException('User not found');
+    return user;
+  }
+
+  async update(id: string, dto: UpdateUserDto, actor: User, scope: AccessScope) {
+    const target = await this.findOneScoped(id, scope);
+    if (target.role === UserRole.SUPERADMIN && actor.role !== UserRole.SUPERADMIN) {
+      throw new ForbiddenException('You cannot change the system administrator');
+    }
+    if (target.id === actor.id && (dto.role !== undefined || dto.isActive === false)) {
+      throw new ForbiddenException('You cannot change your own role or deactivate yourself');
+    }
+    if (target.role !== UserRole.SUPERADMIN && !canAssignRole(actor.role, target.role)) {
+      throw new ForbiddenException('You cannot change a user above your own level');
+    }
+    if (dto.role === UserRole.SUPERADMIN) throw new ForbiddenException('Cannot promote to system administrator');
+    await this.assertAssignable(actor, scope, dto, target);
+
+    const { permissions, ...data } = dto;
+    if (data.email) {
+      data.email = data.email.trim().toLowerCase();
+      const clash = await this.usersRepository.findOne({ where: { email: data.email, id: Not(id) } });
+      if (clash) throw new ConflictException('User with this email already exists');
+    }
+    if (Object.keys(data).length) await this.usersRepository.update(id, data);
+
+    if (permissions) {
+      await this.userPermissionsRepository.delete({ userId: id });
+      if (permissions.length) {
+        await this.userPermissionsRepository.save(
+          permissions.map((p) => this.userPermissionsRepository.create({ ...p, userId: id, grantedBy: actor.id })),
+        );
+      }
+    }
+    return this.findOne(id);
+  }
+
+  async remove(id: string, actor: User, scope: AccessScope) {
+    const target = await this.findOneScoped(id, scope);
+    if (target.id === actor.id) throw new ForbiddenException('You cannot delete your own account');
+    if (target.role === UserRole.SUPERADMIN) throw new ForbiddenException('Cannot delete the system administrator');
+    if (!canAssignRole(actor.role, target.role)) throw new ForbiddenException('You cannot delete a user above your own level');
+    await this.usersRepository.delete(id);
+    return { message: 'User deleted successfully' };
+  }
+
+  async getUsersByRole(role: UserRole, scope: AccessScope) {
+    const users = await this.usersRepository.find({ where: { role, isActive: true } });
+    return users.filter((u) => this.userInScope(scope, u));
+  }
+
+  // ---------------------------------------------------------------- self-service
+
+  async updateMe(userId: string, dto: UpdateMeDto) {
+    await this.usersRepository.update(userId, dto);
+    return this.findOne(userId);
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.findByIdWithPassword(userId);
+    if (!user || !(await bcrypt.compare(dto.currentPassword, user.password))) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException('The new password must be different');
+    }
+    await this.setPassword(userId, dto.newPassword);
+    return { message: 'Password changed' };
+  }
+
+  async updateAvatar(id: string, avatarUrl: string) {
+    await this.usersRepository.update(id, { avatarUrl });
+    return this.findOne(id);
+  }
+
+  // ---------------------------------------------------------------- auth support
+
+  async findByEmailWithPassword(email: string) {
+    return this.usersRepository
+      .createQueryBuilder('user')
+      .addSelect('user.password')
+      .where('LOWER(user.email) = LOWER(:email)', { email: email.trim() })
+      .getOne();
+  }
+
   async findByEmail(email: string) {
-    return this.usersRepository.findOne({
-      where: { email },
-      relations: ['permissions']
-    });
+    return this.usersRepository
+      .createQueryBuilder('user')
+      .where('LOWER(user.email) = LOWER(:email)', { email: email.trim() })
+      .getOne();
   }
 
-  async findByResetToken(resetToken: string) {
-    return this.usersRepository.findOne({
-      where: { resetToken },
-    });
+  private async findByIdWithPassword(id: string) {
+    return this.usersRepository.createQueryBuilder('user').addSelect('user.password').where('user.id = :id', { id }).getOne();
   }
 
-  async clearResetToken(userId: string) {
+  /** Looks up a user by an emailed token; returns null if unknown or expired. */
+  async findByValidToken(token: string) {
+    const user = await this.usersRepository
+      .createQueryBuilder('user')
+      .addSelect('user.resetTokenExpires')
+      .where('user.resetToken = :hash', { hash: hashToken(token) })
+      .getOne();
+    if (!user || !user.resetTokenExpires || user.resetTokenExpires < new Date()) return null;
+    return user;
+  }
+
+  async issueResetToken(userId: string) {
+    return this.issueToken(userId, 60 * 60 * 1000);
+  }
+
+  async setPassword(userId: string, newPassword: string) {
     await this.usersRepository.update(userId, {
+      password: await bcrypt.hash(newPassword, BCRYPT_ROUNDS),
+      passwordChangedAt: new Date(),
       resetToken: null,
       resetTokenExpires: null,
     });
   }
 
-  async saveResetToken(userId: string, token: string, expires: Date) {
-    await this.usersRepository.update(userId, {
-      resetToken: token,
-      resetTokenExpires: expires,
-    });
-  }
-
-  async update(id: string, updateUserDto: UpdateUserDto) {
-    const user = await this.findOne(id);
-
-    // Prevent creating another Superadmin via update
-    if (updateUserDto.role === UserRole.SUPERADMIN) {
-      const existingSuperadmin = await this.usersRepository.findOne({
-        where: { role: UserRole.SUPERADMIN, id: Not(id) },
-      });
-      if (existingSuperadmin) {
-        throw new ConflictException('A Superadmin already exists');
-      }
-    }
-
-    const { permissions, ...userData } = updateUserDto;
-    const updateData: Partial<User> = { ...userData };
-
-    // If password is being updated, hash it
-    if (updateUserDto.password) {
-      updateData.password = await bcrypt.hash(updateUserDto.password, 10);
-    }
-
-    await this.usersRepository.update(id, updateData);
-
-    // Update permissions if provided
-    if (permissions) {
-      // Delete existing permissions for this user
-      await this.userPermissionsRepository.delete({ userId: id });
-
-      // Create new permissions
-      if (permissions.length > 0) {
-        const newPermissions = permissions.map(p =>
-          this.userPermissionsRepository.create({
-            ...p,
-            userId: id
-          })
-        );
-        await this.userPermissionsRepository.save(newPermissions);
-      }
-    }
-
-    const updated = await this.findOne(id);
-    const { password: _, ...safeUser } = updated;
-    return safeUser;
-  }
-
-  async updateAvatar(id: string, avatarUrl: string) {
-    await this.usersRepository.update(id, { avatarUrl });
-    const user = await this.findOne(id);
-    const { password: _, ...safeUser } = user;
-    return safeUser;
-  }
-
-  async remove(id: string) {
-    await this.findOne(id);
-    await this.usersRepository.delete(id);
-    return { message: 'User deleted successfully' };
-  }
-
-  async getUsersByRole(role: UserRole) {
-    return this.usersRepository.find({
-      where: { role, isActive: true },
-      relations: ['permissions']
-    });
-  }
-
   async createSuperAdmin(dto: CreateSuperAdminDto) {
-    const existingSuperAdmin = await this.usersRepository.findOne({
-      where: { role: UserRole.SUPERADMIN },
-    });
-
-    if (existingSuperAdmin) {
+    if (await this.usersRepository.findOne({ where: { role: UserRole.SUPERADMIN } })) {
       throw new ConflictException('A Superadmin already exists');
     }
+    return this.create(
+      {
+        email: dto.email,
+        password: dto.password,
+        firstName: dto.firstName,
+        lastName: dto.lastName,
+        role: UserRole.SUPERADMIN,
+        isActive: true,
+      },
+      null,
+    );
+  }
 
-    const createUserDto: CreateUserDto = {
-      email: dto.email,
-      password: dto.password,
-      firstName: dto.firstName,
-      lastName: dto.lastName,
-      role: UserRole.SUPERADMIN,
-      isActive: true,
-    };
-
-    return this.create(createUserDto, null);
+  /** Used by chat etc. to check participants exist. */
+  async existingIds(ids: string[]) {
+    if (!ids.length) return [];
+    const rows = await this.usersRepository.find({ where: { id: In(ids) }, select: ['id'] });
+    return rows.map((r) => r.id);
   }
 }
-

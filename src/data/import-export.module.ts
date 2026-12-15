@@ -1,21 +1,19 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { ImportExportService } from './import-export.service';
 import { ImportExportController } from './import-export.controller';
-import { Member } from '../entities/member.entity';
-import { Clergy } from '../entities/clergy.entity';
-import { Expense } from '../entities/expense.entity';
-import { Presbytery } from '../entities/presbytery.entity';
-import { Parish } from '../entities/parish.entity';
-import { AuditModule } from '../audit/audit.module';
+import { MembersModule } from '../members/members.module';
+import { ClergyModule } from '../clergy/clergy.module';
+import { ExpensesModule } from '../expenses/expenses.module';
+import { PresbyteriesModule } from '../presbyteries/presbyteries.module';
+import { ParishesModule } from '../parishes/parishes.module';
+import { ContributionsModule } from '../contributions/contributions.module';
+import { SacramentsModule } from '../sacraments/sacraments.module';
+import { PermissionsModule } from '../permissions/permissions.module';
 
 @Module({
-    imports: [
-        TypeOrmModule.forFeature([Member, Clergy, Expense, Presbytery, Parish]),
-        AuditModule
-    ],
-    controllers: [ImportExportController],
-    providers: [ImportExportService],
-    exports: [ImportExportService],
+  imports: [MembersModule, ClergyModule, ExpensesModule, PresbyteriesModule, ParishesModule, ContributionsModule, SacramentsModule, PermissionsModule],
+  controllers: [ImportExportController],
+  providers: [ImportExportService],
+  exports: [ImportExportService],
 })
-export class ImportExportModule { }
+export class ImportExportModule {}

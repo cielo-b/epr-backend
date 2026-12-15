@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { Conversation } from './entities/conversation.entity';
@@ -20,8 +20,17 @@ export class ChatService {
         private userRepository: Repository<User>,
     ) { }
 
+    /** Throws unless the user takes part in the conversation. */
+    async assertParticipant(conversationId: string, userId: string): Promise<void> {
+        const found = await this.participantRepository.exist({
+            where: { conversation: { id: conversationId }, user: { id: userId } },
+        });
+        if (!found) throw new NotFoundException('Conversation not found');
+    }
+
     async createConversation(createConversationDto: CreateConversationDto, creatorId: string): Promise<Conversation> {
         const { participantIds, name, isGroup } = createConversationDto;
+        if (participantIds.length > 200) throw new BadRequestException('Too many participants');
 
         // Ensure creator is in participants
         const allParticipantIds = Array.from(new Set([...participantIds, creatorId]));
@@ -71,13 +80,22 @@ export class ChatService {
 
         if (conversationIds.length === 0) return [];
 
-        return this.conversationRepository.find({
+        const conversations = await this.conversationRepository.find({
             where: { id: In(conversationIds) },
-            relations: ['participants', 'participants.user', 'messages'],
+            relations: ['participants', 'participants.user'],
             order: {
                 updatedAt: 'DESC'
             }
         });
+        // Only the latest message, for the list preview.
+        for (const conv of conversations) {
+            const last = await this.messageRepository.findOne({
+                where: { conversation: { id: conv.id } },
+                order: { createdAt: 'DESC' },
+            });
+            conv.messages = last ? [last] : [];
+        }
+        return conversations;
     }
 
     async findOne(id: string): Promise<Conversation> {
@@ -95,7 +113,12 @@ export class ChatService {
     }
 
     async sendMessage(conversationId: string, senderId: string, content: string, attachmentUrl?: string, attachmentType?: string): Promise<Message> {
-        const conversation = await this.findOne(conversationId);
+        await this.assertParticipant(conversationId, senderId);
+        if (attachmentUrl && !/^\/uploads\/chats\/[0-9a-f-]{36}\.[a-z0-9]{2,5}$/i.test(attachmentUrl)) {
+            throw new BadRequestException('Invalid attachment');
+        }
+        if (!content?.trim() && !attachmentUrl) throw new BadRequestException('Empty message');
+        const conversation = await this.conversationRepository.findOneBy({ id: conversationId });
         const sender = await this.userRepository.findOneBy({ id: senderId });
 
         const message = this.messageRepository.create({
@@ -116,6 +139,7 @@ export class ChatService {
             where: { id: savedMessage.id },
             relations: ['sender', 'conversation', 'conversation.participants', 'conversation.participants.user']
         });
+        if (messageWithRelations?.conversation) messageWithRelations.conversation.messages = undefined;
 
         return messageWithRelations;
     }
@@ -127,7 +151,7 @@ export class ChatService {
         });
 
         if (!message) throw new NotFoundException('Message not found');
-        if (message.sender.id !== userId) throw new UnauthorizedException('You can only edit your own messages');
+        if (message.sender.id !== userId) throw new ForbiddenException('You can only edit your own messages');
 
         message.content = content;
         return this.messageRepository.save(message);
@@ -140,7 +164,7 @@ export class ChatService {
         });
 
         if (!message) throw new NotFoundException('Message not found');
-        if (message.sender.id !== userId) throw new UnauthorizedException('You can only delete your own messages');
+        if (message.sender.id !== userId) throw new ForbiddenException('You can only delete your own messages');
 
         message.isDeleted = true;
         message.content = 'This message was deleted';
@@ -158,12 +182,14 @@ export class ChatService {
         await this.conversationRepository.delete(conversationId);
     }
 
-    async getMessages(conversationId: string): Promise<Message[]> {
-        return this.messageRepository.find({
+    async getMessages(conversationId: string, limit = 500): Promise<Message[]> {
+        const latest = await this.messageRepository.find({
             where: { conversation: { id: conversationId } },
             relations: ['sender'],
-            order: { createdAt: 'ASC' }
+            order: { createdAt: 'DESC' },
+            take: Math.min(Math.max(limit, 1), 1000),
         });
+        return latest.reverse();
     }
 
     async updateConversation(id: string, name: string): Promise<Conversation> {

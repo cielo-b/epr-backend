@@ -1,14 +1,11 @@
 import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
 import { RolesService } from './roles.service';
 import { CustomRole } from '../entities/custom-role.entity';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../entities/user.entity';
-import { RolesGuard } from '../common/guards/roles.guard';
 
 @Controller('roles')
-@UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.SUPERADMIN)
 export class RolesController {
     constructor(private readonly rolesService: RolesService) { }

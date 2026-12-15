@@ -42,12 +42,23 @@ import { AuditLog } from './entities/audit-log.entity';
 import { Setting } from './entities/setting.entity';
 import { CustomRole } from './entities/custom-role.entity';
 import { RolesModule } from './roles/roles.module';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { I18nExceptionFilter } from './common/filters/i18n-exception.filter';
+import { validateEnv } from './common/config/env.validation';
+import { WsAuthModule } from './common/ws/ws-auth.module';
+import { I18nResponseInterceptor } from './common/interceptors/i18n-response.interceptor';
+import { AuditInterceptor } from './common/interceptors/audit.interceptor';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AccessModule } from './common/access/access.module';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { PermissionGuard } from './common/guards/permission.guard';
 
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: validateEnv,
     }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
@@ -76,10 +87,16 @@ import { RolesModule } from './roles/roles.module';
           AuditLog,
           CustomRole,
         ],
-        synchronize: true,
+        // Auto-sync keeps the schema in step with the entities. Turn it off (DB_SYNCHRONIZE=false)
+        // once the schema is managed by migrations; always back up before deploying entity changes.
+        synchronize: config.get<string>('DB_SYNCHRONIZE') !== 'false',
       }),
     }),
     ScheduleModule.forRoot(),
+    // Generous default; auth routes set stricter limits with @Throttle.
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
+    AccessModule,
+    WsAuthModule,
     AuthModule,
     UsersModule,
     PermissionsModule,
@@ -99,6 +116,16 @@ import { RolesModule } from './roles/roles.module';
     AuditModule,
     ImportExportModule,
     RolesModule,
+  ],
+  providers: [
+    // Every route needs a valid login unless marked @Public(), then passes the
+    // role / permission / hierarchy checks of PermissionGuard.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PermissionGuard },
+    { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: I18nResponseInterceptor },
+    { provide: APP_FILTER, useClass: I18nExceptionFilter },
   ],
 })
 export class AppModule { }

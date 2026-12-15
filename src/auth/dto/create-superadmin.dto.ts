@@ -6,9 +6,9 @@ export class CreateSuperAdminDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ example: 'strongpassword', minLength: 6 })
+  @ApiProperty({ example: 'strongpassword', minLength: 8 })
   @IsString()
-  @MinLength(6)
+  @MinLength(8)
   password: string;
 
   @ApiProperty({ example: 'Super' })

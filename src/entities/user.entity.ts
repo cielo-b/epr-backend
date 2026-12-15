@@ -59,7 +59,8 @@ export class User {
   @Column({ unique: true })
   email: string;
 
-  @Column()
+  // Never returned by default queries: load explicitly with addSelect when checking a login.
+  @Column({ select: false })
   password: string;
 
   @Column()
@@ -102,11 +103,20 @@ export class User {
   @OneToMany(() => PushSubscription, (subscription) => subscription.user)
   pushSubscriptions: PushSubscription[];
 
-  @Column({ nullable: true })
+  // SHA-256 hash of the emailed invitation / reset token (never the token itself).
+  @Column({ nullable: true, select: false })
   resetToken: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: 'timestamp', nullable: true, select: false })
   resetTokenExpires: Date;
+
+  // Language for emails and notifications: en, fr or rw (null = system default).
+  @Column({ type: 'varchar', length: 2, nullable: true })
+  preferredLanguage: 'en' | 'fr' | 'rw' | null;
+
+  // Tokens issued before this moment are rejected (set on every password change).
+  @Column({ type: 'timestamptz', nullable: true })
+  passwordChangedAt: Date;
 
   // EPR Organizational Scope - Links user to their level in the church hierarchy
   @Column({ nullable: true })

@@ -26,6 +26,12 @@ export enum EventType {
     PRESBYTERY_MEETING = 'presbytery_meeting',
     PARISH_COUNCIL = 'parish_council',
     SPECIAL_SERVICE = 'special_service',
+    COMMUNITY_MEETING = 'community_meeting',
+    CHILDREN_MINISTRY = 'children_ministry',
+    TRAINING = 'training',
+    WEDDING = 'wedding',
+    FUNERAL = 'funeral',
+    COMMEMORATION = 'commemoration', // e.g. Kwibuka genocide commemoration
     OTHER = 'other',
 }
 

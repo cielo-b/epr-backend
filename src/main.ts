@@ -1,30 +1,38 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
-import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import helmet from 'helmet';
 import { join } from 'path';
+import { AppModule } from './app.module';
+import { corsOrigins } from './common/config/cors';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const logger = new Logger('Bootstrap');
 
-  // Serve static files for uploads
-  const uploadPath = join(process.cwd(), 'uploads');
-  app.useStaticAssets(uploadPath, {
+  // Behind nginx / a load balancer, so req.ip (rate limits, audit log) is the real client.
+  const trustProxy = process.env.TRUST_PROXY ?? '1';
+  app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+  app.disable('x-powered-by');
+
+  app.use(
+    helmet({
+      // Uploaded avatars and chat images are loaded by the frontend from another origin.
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
+
+  // Avatars and chat attachments (random, unguessable names). Receipts are private and not served here.
+  app.useStaticAssets(join(process.cwd(), 'uploads'), {
     prefix: '/uploads/',
+    dotfiles: 'deny',
+    index: false,
+    setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
   });
 
-  // Enable CORS
-  app.enableCors({
-    origin: [
-      process.env.FRONTEND_URL || 'http://localhost:4001',
-      'http://localhost:4001',
-      'http://197.243.0.108:4001',
-    ],
-    credentials: true,
-  });
+  app.enableCors({ origin: corsOrigins(), credentials: true });
 
-  // Global validation pipe
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -33,24 +41,22 @@ async function bootstrap() {
     }),
   );
 
-  // API prefix
   app.setGlobalPrefix('api');
 
-  // Swagger documentation
-  const config = new DocumentBuilder()
-    .setTitle('EPR Church Management System API')
-    .setDescription('System API for Eglise Presbyterienne au Rwanda')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document);
+  if (process.env.NODE_ENV !== 'production' || process.env.SWAGGER_ENABLED === 'true') {
+    const config = new DocumentBuilder()
+      .setTitle('EPR Church Management System API')
+      .setDescription('System API for Eglise Presbyterienne au Rwanda')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
+    SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, config));
+  }
 
+  app.enableShutdownHooks();
   const port = process.env.PORT || 4000;
-  await app.listen(port, '0.0.0.0');
-  console.log(`Application is running on: http://localhost:${port}`);
-  console.log(`Swagger documentation: http://localhost:${port}/api/docs`);
+  await app.listen(port, process.env.HOST || '0.0.0.0');
+  logger.log(`Listening on port ${port}; allowed origins: ${corsOrigins().join(', ')}`);
 }
 
 bootstrap();
-

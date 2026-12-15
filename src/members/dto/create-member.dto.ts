@@ -1,11 +1,12 @@
-import { IsString, IsOptional, IsEmail, IsEnum, IsDateString } from 'class-validator';
+import { IsString, IsOptional, IsEmail, IsEnum, IsDateString, IsUUID, IsBoolean } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Gender, MaritalStatus, MemberStatus } from '../../entities/member.entity';
 
 export class CreateMemberDto {
-    @ApiProperty({ description: 'Membership number (unique)' })
+    @ApiPropertyOptional({ description: 'Membership number (unique; generated from the parish code if omitted)' })
+    @IsOptional()
     @IsString()
-    membershipNumber: string;
+    membershipNumber?: string;
 
     @ApiProperty({ description: 'First name' })
     @IsString()
@@ -63,13 +64,14 @@ export class CreateMemberDto {
     @IsString()
     village?: string;
 
-    @ApiProperty({ description: 'Parish ID' })
-    @IsString()
-    parishId: string;
+    @ApiPropertyOptional({ description: 'Parish ID (defaults to your own parish)' })
+    @IsOptional()
+    @IsUUID()
+    parishId?: string;
 
     @ApiPropertyOptional({ description: 'Community ID' })
     @IsOptional()
-    @IsString()
+    @IsUUID()
     communityId?: string;
 
     @ApiPropertyOptional({ description: 'Marital status', enum: MaritalStatus })
@@ -140,4 +142,19 @@ export class CreateMemberDto {
     @IsOptional()
     @IsString()
     photoUrl?: string;
+
+    @ApiPropertyOptional({ description: 'The member (or guardian) agreed to their data being recorded' })
+    @IsOptional()
+    @IsBoolean()
+    consentGiven?: boolean;
+
+    @ApiPropertyOptional({ description: 'Date consent was given' })
+    @IsOptional()
+    @IsDateString()
+    consentDate?: string;
+
+    @ApiPropertyOptional({ description: 'Parent/guardian who consented for a child under 16' })
+    @IsOptional()
+    @IsString()
+    guardianName?: string;
 }

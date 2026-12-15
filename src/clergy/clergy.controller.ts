@@ -1,112 +1,81 @@
-import {
-    Controller,
-    Get,
-    Post,
-    Body,
-    Patch,
-    Param,
-    Delete,
-    Query,
-    UseGuards,
-} from '@nestjs/common';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { UserRole } from '../entities/user.entity';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ClergyService } from './clergy.service';
 import { CreateClergyDto } from './dto/create-clergy.dto';
 import { UpdateClergyDto } from './dto/update-clergy.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { TransferClergyDto } from './dto/transfer-clergy.dto';
 import { ClergyRank, ClergyStatus } from '../entities/clergy.entity';
+import { RequirePermission } from '../common/access/require-permission.decorator';
+import { Scope } from '../common/access/scope.decorator';
+import { AccessScope } from '../common/access/access-scope.service';
+import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
 
 @ApiTags('Clergy')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller('clergy')
 export class ClergyController {
-    constructor(private readonly clergyService: ClergyService) { }
+  constructor(private readonly clergyService: ClergyService) {}
 
-    @Post()
-    @ApiOperation({ summary: 'Register a new clergy member' })
-    @ApiResponse({ status: 201, description: 'Clergy member registered successfully' })
-    create(@Body() createClergyDto: CreateClergyDto, @CurrentUser() user: any) {
-        return this.clergyService.create(createClergyDto, user);
-    }
+  @Post()
+  @RequirePermission(R.CLERGY, A.CREATE)
+  create(@Body() dto: CreateClergyDto, @Scope() scope: AccessScope) {
+    return this.clergyService.create(dto, scope);
+  }
 
-    @Get()
-    @ApiOperation({ summary: 'Get all clergy members' })
-    @ApiQuery({ name: 'parishId', required: false })
-    @ApiQuery({ name: 'presbyteryId', required: false })
-    @ApiQuery({ name: 'rank', required: false, enum: ClergyRank })
-    @ApiQuery({ name: 'status', required: false, enum: ClergyStatus })
-    @ApiResponse({ status: 200, description: 'List of clergy members' })
-    findAll(
-        @Query('parishId') parishId?: string,
-        @Query('presbyteryId') presbyteryId?: string,
-        @Query('rank') rank?: ClergyRank,
-        @Query('status') status?: ClergyStatus,
-        @CurrentUser() user?: any,
-    ) {
-        return this.clergyService.findAll({ parishId, presbyteryId, rank, status }, user);
-    }
+  @Get()
+  @RequirePermission(R.CLERGY, A.VIEW)
+  findAll(
+    @Scope() scope: AccessScope,
+    @Query('parishId') parishId?: string,
+    @Query('presbyteryId') presbyteryId?: string,
+    @Query('rank') rank?: ClergyRank,
+    @Query('status') status?: ClergyStatus,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.clergyService.findAll(scope, { parishId, presbyteryId, rank, status, limit, offset });
+  }
 
-    @Get('search')
-    @ApiOperation({ summary: 'Search clergy members' })
-    @ApiQuery({ name: 'q', required: true })
-    @ApiResponse({ status: 200, description: 'Search results' })
-    search(@Query('q') query: string, @CurrentUser() user?: any) {
-        return this.clergyService.search(query, user);
-    }
+  @Get('search')
+  @RequirePermission(R.CLERGY, A.VIEW)
+  search(@Query('q') q: string, @Scope() scope: AccessScope) {
+    return this.clergyService.search(q, scope);
+  }
 
-    @Get('statistics')
-    @ApiOperation({ summary: 'Get clergy statistics' })
-    @ApiResponse({ status: 200, description: 'Statistics summary' })
-    getStatistics() {
-        return this.clergyService.getStatistics();
-    }
+  @Get('statistics')
+  @RequirePermission(R.CLERGY, A.VIEW)
+  getStatistics(@Scope() scope: AccessScope) {
+    return this.clergyService.getStatistics(scope);
+  }
 
-    @Get('number/:clergyNumber')
-    @ApiOperation({ summary: 'Get clergy member by clergy number' })
-    @ApiResponse({ status: 200, description: 'Clergy details' })
-    @ApiResponse({ status: 404, description: 'Not found' })
-    findByClergyNumber(@Param('clergyNumber') clergyNumber: string) {
-        return this.clergyService.findByClergyNumber(clergyNumber);
-    }
+  @Get('number/:clergyNumber')
+  @RequirePermission(R.CLERGY, A.VIEW)
+  findByClergyNumber(@Param('clergyNumber') n: string, @Scope() scope: AccessScope) {
+    return this.clergyService.findByClergyNumber(n, scope);
+  }
 
-    @Get(':id')
-    @ApiOperation({ summary: 'Get a clergy member by ID' })
-    @ApiResponse({ status: 200, description: 'Clergy details' })
-    @ApiResponse({ status: 404, description: 'Not found' })
-    findOne(@Param('id') id: string, @CurrentUser() user?: any) {
-        return this.clergyService.findOne(id, user);
-    }
+  @Get(':id')
+  @RequirePermission(R.CLERGY, A.VIEW)
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.clergyService.findOne(id, scope);
+  }
 
-    @Patch(':id')
-    @ApiOperation({ summary: 'Update a clergy member record' })
-    @ApiResponse({ status: 200, description: 'Updated successfully' })
-    update(@Param('id') id: string, @Body() updateClergyDto: UpdateClergyDto, @CurrentUser() user?: any) {
-        return this.clergyService.update(id, updateClergyDto, user);
-    }
+  @Patch(':id')
+  @RequirePermission(R.CLERGY, A.UPDATE)
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateClergyDto, @Scope() scope: AccessScope) {
+    return this.clergyService.update(id, dto, scope);
+  }
 
-    @Patch(':id/transfer')
-    @ApiOperation({ summary: 'Register a clergy transfer' })
-    @ApiResponse({ status: 200, description: 'Transfer registered successfully' })
-    registerTransfer(
-        @Param('id') id: string,
-        @Body() transferData: {
-            newParishId?: string;
-            newPresbyteryId?: string;
-            newAssignment: string;
-            transferDate: string;
-        },
-        @CurrentUser() user?: any,
-    ) {
-        return this.clergyService.registerTransfer(id, transferData, user);
-    }
+  @Patch(':id/transfer')
+  @RequirePermission(R.CLERGY, A.UPDATE)
+  @ApiOperation({ summary: 'Reassign a pastor; the old posting is kept in their history' })
+  registerTransfer(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TransferClergyDto, @Scope() scope: AccessScope) {
+    return this.clergyService.registerTransfer(id, dto, scope);
+  }
 
-    @Delete(':id')
-    @ApiOperation({ summary: 'Soft delete a clergy member record' })
-    @ApiResponse({ status: 200, description: 'Resource deactivated successfully' })
-    remove(@Param('id') id: string, @CurrentUser() user?: any) {
-        return this.clergyService.remove(id, user);
-    }
+  @Delete(':id')
+  @RequirePermission(R.CLERGY, A.DELETE)
+  remove(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.clergyService.remove(id, scope);
+  }
 }

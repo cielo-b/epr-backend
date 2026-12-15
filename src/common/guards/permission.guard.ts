@@ -1,62 +1,45 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PermissionsService } from '../../permissions/permissions.service';
-import { PermissionResource, PermissionAction } from '../../entities/user-permission.entity';
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { ROLES_KEY } from '../decorators/roles.decorator';
+import { REQUIRE_PERMISSION_KEY, RequiredPermission } from '../access/require-permission.decorator';
+import { AccessScopeService } from '../access/access-scope.service';
 import { UserRole } from '../../entities/user.entity';
 
-export const PERMISSION_KEY = 'permission';
-export const Permission = (resource: PermissionResource, action: PermissionAction) =>
-    (target: any, propertyKey: string, descriptor: PropertyDescriptor) => {
-        Reflect.defineMetadata(PERMISSION_KEY, { resource, action }, descriptor.value);
-        return descriptor;
-    };
-
+/**
+ * Global authorization guard (runs after the global JwtAuthGuard):
+ * - attaches the caller's AccessScope to the request for services to use;
+ * - enforces @Roles(...) and @RequirePermission(resource, action).
+ */
 @Injectable()
 export class PermissionGuard implements CanActivate {
-    constructor(
-        private reflector: Reflector,
-        private permissionsService: PermissionsService,
-    ) { }
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly permissionsService: PermissionsService,
+    private readonly scopeService: AccessScopeService,
+  ) {}
 
-    async canActivate(context: ExecutionContext): Promise<boolean> {
-        const permission = this.reflector.get<{ resource: PermissionResource; action: PermissionAction }>(
-            PERMISSION_KEY,
-            context.getHandler(),
-        );
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (context.getType() !== 'http') return true;
+    const targets = [context.getHandler(), context.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) return true;
 
-        if (!permission) {
-            // No permission decorator, allow access
-            return true;
-        }
+    const request = context.switchToHttp().getRequest();
+    const user = request.user;
+    if (!user) throw new ForbiddenException('Not authenticated');
 
-        const request = context.switchToHttp().getRequest();
-        const user = request.user;
+    request.accessScope = await this.scopeService.forUser(user);
 
-        if (!user) {
-            throw new ForbiddenException('User not authenticated');
-        }
-
-        // Admins bypass permission checks
-        if (user.role === UserRole.SUPERADMIN) {
-            return true;
-        }
-
-        // For all other roles, check granular permissions (direct or via CustomRole)
-        const resourceId = request.params.id || request.params.projectId || request.params.taskId;
-        const hasPermission = await this.permissionsService.hasPermission(
-            user.id,
-            permission.resource,
-            permission.action,
-            resourceId,
-        );
-
-        if (!hasPermission) {
-            throw new ForbiddenException(`Insufficient permissions for ${permission.resource}:${permission.action}`);
-        }
-
-        return true;
-
-        // For other roles, use existing role-based logic
-        return true;
+    const roles = this.reflector.getAllAndOverride<UserRole[]>(ROLES_KEY, targets);
+    if (roles?.length && user.role !== UserRole.SUPERADMIN && !roles.includes(user.role)) {
+      throw new ForbiddenException('Your role cannot do this');
     }
+
+    const required = this.reflector.getAllAndOverride<RequiredPermission>(REQUIRE_PERMISSION_KEY, targets);
+    if (required && !(await this.permissionsService.can(user, required.resource, required.action))) {
+      throw new ForbiddenException(`You are not allowed to ${required.action} ${required.resource}`);
+    }
+    return true;
+  }
 }

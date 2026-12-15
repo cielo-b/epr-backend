@@ -7,6 +7,7 @@ import { User } from '../entities/user.entity';
 import { NotificationsGateway } from './notifications.gateway';
 import { EmailService } from '../email/email.service';
 import { PushNotificationService } from './push-notification.service';
+import { Lang, Tri, defaultLang } from '../common/i18n/lang';
 
 @Injectable()
 export class NotificationsService {
@@ -21,13 +22,23 @@ export class NotificationsService {
         private readonly pushNotificationService: PushNotificationService,
     ) { }
 
-    async notifyUser(userId: string, title: string, message: string, type: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR' = 'INFO', options?: { skipEmail?: boolean, skipPush?: boolean, skipSlack?: boolean }) {
+    /**
+     * title/message may be plain text or a text in all three languages; the copy sent by push and
+     * email uses the recipient's language, and all three are kept for the in-app list.
+     */
+    async notifyUser(userId: string, titleIn: string | Tri, messageIn: string | Tri, type: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR' = 'INFO', options?: { skipEmail?: boolean, skipPush?: boolean, skipSlack?: boolean }) {
+        const user = await this.usersRepository.findOneBy({ id: userId });
+        const lang: Lang = user?.preferredLanguage ?? defaultLang();
+        const asTri = (v: string | Tri): Tri => (typeof v === 'string' ? { en: v, fr: v, rw: v } : v);
+        const title = asTri(titleIn)[lang];
+        const message = asTri(messageIn)[lang];
         // 1. Save to DB
         const notification = this.notificationsRepository.create({
             userId,
             title,
             message,
             type,
+            translations: { title: asTri(titleIn), message: asTri(messageIn) },
         });
         const saved = await this.notificationsRepository.save(notification);
 
@@ -44,13 +55,8 @@ export class NotificationsService {
         }
 
         // 4. Send Email
-        const user = await this.usersRepository.findOneBy({ id: userId });
         if (user && user.email && !options?.skipEmail) {
-            await this.emailService.sendEmail(
-                user.email,
-                `Notification: ${title}`,
-                message,
-            );
+            await this.emailService.sendNotificationEmail(user.email, title, message, lang);
         }
 
         // 5. Send to Slack

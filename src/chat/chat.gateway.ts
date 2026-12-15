@@ -1,17 +1,17 @@
-import { WebSocketGateway, WebSocketServer, SubscribeMessage, OnGatewayConnection, OnGatewayDisconnect, MessageBody, ConnectedSocket } from '@nestjs/websockets';
+import { WebSocketGateway, WebSocketServer, SubscribeMessage, OnGatewayConnection, MessageBody, ConnectedSocket, WsException } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
+import { Logger, UseFilters } from '@nestjs/common';
+import { I18nWsExceptionFilter } from '../common/filters/i18n-ws-exception.filter';
+import { isUUID } from 'class-validator';
 import { ChatService } from './chat.service';
-import { SendMessageDto } from './dto/send-message.dto';
-import { UseGuards, Logger } from '@nestjs/common';
 import { NotificationsService } from '../notifications/notifications.service';
+import { NOTIFY } from '../common/i18n/texts';
+import { corsOrigins } from '../common/config/cors';
+import { WsAuthService } from '../common/ws/ws-auth.service';
 
-@WebSocketGateway({
-    cors: {
-        origin: '*',
-    },
-    namespace: 'chat',
-})
-export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
+@UseFilters(new I18nWsExceptionFilter())
+@WebSocketGateway({ cors: { origin: corsOrigins(), credentials: true }, namespace: 'chat' })
+export class ChatGateway implements OnGatewayConnection {
     @WebSocketServer()
     server: Server;
 
@@ -19,30 +19,42 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     constructor(
         private readonly chatService: ChatService,
-        private readonly notificationsService: NotificationsService
+        private readonly notificationsService: NotificationsService,
+        private readonly wsAuth: WsAuthService,
     ) { }
 
-    handleConnection(client: Socket) {
-        const userId = client.handshake.query.userId as string;
-        if (userId) {
-            client.join(`user_${userId}`);
-            this.logger.log(`User ${userId} joined chat`);
-        }
+    async handleConnection(client: Socket) {
+        const user = await this.wsAuth.authenticate(client);
+        if (user) client.join(`user_${user.id}`);
     }
 
-    handleDisconnect(client: Socket) {
-        // cleanup
+    private userId(client: Socket): string {
+        const id = client.data?.user?.id;
+        if (!id) throw new WsException('Unauthorized');
+        return id;
     }
 
+    /** Only participants may join a conversation's room. */
     @SubscribeMessage('joinConversation')
-    handleJoinConversation(@MessageBody() conversationId: string, @ConnectedSocket() client: Socket) {
+    async handleJoinConversation(@MessageBody() conversationId: string, @ConnectedSocket() client: Socket) {
+        if (!isUUID(conversationId)) throw new WsException('Invalid conversation');
+        await this.chatService.assertParticipant(conversationId, this.userId(client));
         client.join(`conversation_${conversationId}`);
-        this.logger.log(`Client ${client.id} joined conversation ${conversationId}`);
+        return { joined: conversationId };
     }
 
+    @SubscribeMessage('leaveConversation')
+    handleLeaveConversation(@MessageBody() conversationId: string, @ConnectedSocket() client: Socket) {
+        client.leave(`conversation_${conversationId}`);
+    }
+
+    /** The sender is always the authenticated socket user, never a field from the client. */
     @SubscribeMessage('sendMessage')
-    async handleSendMessage(@MessageBody() payload: { conversationId: string, content: string, senderId: string }, @ConnectedSocket() client: Socket) {
-        const message = await this.chatService.sendMessage(payload.conversationId, payload.senderId, payload.content);
+    async handleSendMessage(@MessageBody() payload: { conversationId: string; content: string }, @ConnectedSocket() client: Socket) {
+        if (!payload || !isUUID(payload.conversationId)) throw new WsException('Invalid conversation');
+        const content = String(payload.content ?? '').slice(0, 5000);
+        if (!content.trim()) throw new WsException('Empty message');
+        const message = await this.chatService.sendMessage(payload.conversationId, this.userId(client), content);
         this.broadcastNewMessage(message);
         return message;
     }
@@ -54,13 +66,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         if (message.conversation && message.conversation.participants) {
             message.conversation.participants.forEach(p => {
                 if (p.user.id !== message.sender.id) {
-                    this.notificationsService.notifyUser(
-                        p.user.id,
-                        'New Message',
-                        `New message from ${message.sender.firstName}`,
-                        'INFO',
-                        { skipEmail: true, skipSlack: true }
-                    );
+                    const name = `${message.sender.firstName} ${message.sender.lastName}`;
+                    const body = Object.fromEntries(
+                        Object.entries(NOTIFY.newMessageBody).map(([l, t]) => [l, t.replace('{name}', name)]),
+                    ) as any;
+                    this.notificationsService.notifyUser(p.user.id, NOTIFY.newMessageTitle, body, 'INFO', { skipEmail: true, skipSlack: true });
                 }
             });
         }

@@ -1,127 +1,98 @@
-import {
-    Controller,
-    Get,
-    Post,
-    Body,
-    Patch,
-    Param,
-    Delete,
-    Query,
-    UseGuards,
-} from '@nestjs/common';
-import {
-    ApiTags,
-    ApiOperation,
-    ApiResponse,
-    ApiBearerAuth,
-    ApiQuery,
-} from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Request, Response } from 'express';
+import { langOfRequest } from '../common/i18n/lang';
 import { SacramentsService } from './sacraments.service';
 import { CreateSacramentDto } from './dto/create-sacrament.dto';
 import { UpdateSacramentDto } from './dto/update-sacrament.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePermission } from '../common/access/require-permission.decorator';
+import { Scope } from '../common/access/scope.decorator';
+import { AccessScope } from '../common/access/access-scope.service';
+import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
+import { CertificateLang } from './certificate';
+
+const date = (v?: string) => (v ? new Date(v) : undefined);
 
 @ApiTags('Sacraments')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller('sacraments')
 export class SacramentsController {
-    constructor(private readonly sacramentsService: SacramentsService) { }
+  constructor(private readonly sacramentsService: SacramentsService) {}
 
-    @Post()
-    @ApiOperation({ summary: 'Record a new sacrament' })
-    @ApiResponse({ status: 201, description: 'Sacrament recorded successfully' })
-    create(@Body() createSacramentDto: CreateSacramentDto) {
-        return this.sacramentsService.create(createSacramentDto);
-    }
+  @Post()
+  @RequirePermission(R.SACRAMENTS, A.CREATE)
+  @ApiOperation({ summary: 'Record a baptism, confirmation, marriage, communion or funeral' })
+  create(@Body() dto: CreateSacramentDto, @Scope() scope: AccessScope) {
+    return this.sacramentsService.create(dto, scope);
+  }
 
-    @Get()
-    @ApiOperation({ summary: 'Get all sacraments' })
-    @ApiQuery({ name: 'type', required: false, description: 'Filter by sacrament type' })
-    @ApiQuery({ name: 'parishId', required: false, description: 'Filter by parish' })
-    @ApiQuery({ name: 'presbyteryId', required: false, description: 'Filter by presbytery' })
-    @ApiQuery({ name: 'memberId', required: false, description: 'Filter by member' })
-    @ApiQuery({ name: 'startDate', required: false, description: 'Start date filter' })
-    @ApiQuery({ name: 'endDate', required: false, description: 'End date filter' })
-    @ApiResponse({ status: 200, description: 'List of all sacraments' })
-    findAll(
-        @Query('type') type?: string,
-        @Query('parishId') parishId?: string,
-        @Query('presbyteryId') presbyteryId?: string,
-        @Query('memberId') memberId?: string,
-        @Query('startDate') startDate?: string,
-        @Query('endDate') endDate?: string,
-    ) {
-        return this.sacramentsService.findAll({
-            type,
-            parishId,
-            presbyteryId,
-            memberId,
-            startDate: startDate ? new Date(startDate) : undefined,
-            endDate: endDate ? new Date(endDate) : undefined,
-        });
-    }
+  @Get()
+  @RequirePermission(R.SACRAMENTS, A.VIEW)
+  findAll(
+    @Scope() scope: AccessScope,
+    @Query('type') type?: string,
+    @Query('parishId') parishId?: string,
+    @Query('presbyteryId') presbyteryId?: string,
+    @Query('memberId') memberId?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.sacramentsService.findAll(scope, {
+      type, parishId, presbyteryId, memberId, startDate: date(startDate), endDate: date(endDate), limit, offset,
+    });
+  }
 
-    @Get('statistics')
-    @ApiOperation({ summary: 'Get sacrament statistics' })
-    @ApiQuery({ name: 'parishId', required: false, description: 'Filter by parish' })
-    @ApiQuery({ name: 'presbyteryId', required: false, description: 'Filter by presbytery' })
-    @ApiQuery({ name: 'startDate', required: false, description: 'Start date' })
-    @ApiQuery({ name: 'endDate', required: false, description: 'End date' })
-    @ApiResponse({ status: 200, description: 'Sacrament statistics' })
-    getStatistics(
-        @Query('parishId') parishId?: string,
-        @Query('presbyteryId') presbyteryId?: string,
-        @Query('startDate') startDate?: string,
-        @Query('endDate') endDate?: string,
-    ) {
-        return this.sacramentsService.getStatistics({
-            parishId,
-            presbyteryId,
-            startDate: startDate ? new Date(startDate) : undefined,
-            endDate: endDate ? new Date(endDate) : undefined,
-        });
-    }
+  @Get('statistics')
+  @RequirePermission(R.SACRAMENTS, A.VIEW)
+  getStatistics(
+    @Scope() scope: AccessScope,
+    @Query('parishId') parishId?: string,
+    @Query('presbyteryId') presbyteryId?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.sacramentsService.getStatistics(scope, { parishId, presbyteryId, startDate: date(startDate), endDate: date(endDate) });
+  }
 
-    @Get('certificate/:certificateNumber')
-    @ApiOperation({ summary: 'Get a sacrament by certificate number' })
-    @ApiResponse({ status: 200, description: 'Sacrament details' })
-    @ApiResponse({ status: 404, description: 'Sacrament not found' })
-    findByCertificateNumber(@Param('certificateNumber') certificateNumber: string) {
-        return this.sacramentsService.findByCertificateNumber(certificateNumber);
-    }
+  @Get('certificate/:certificateNumber')
+  @RequirePermission(R.SACRAMENTS, A.VIEW)
+  findByCertificateNumber(@Param('certificateNumber') n: string, @Scope() scope: AccessScope) {
+    return this.sacramentsService.findByCertificateNumber(n, scope);
+  }
 
-    @Get(':id')
-    @ApiOperation({ summary: 'Get a sacrament by ID' })
-    @ApiResponse({ status: 200, description: 'Sacrament details' })
-    @ApiResponse({ status: 404, description: 'Sacrament not found' })
-    findOne(@Param('id') id: string) {
-        return this.sacramentsService.findOne(id);
-    }
+  @Get(':id')
+  @RequirePermission(R.SACRAMENTS, A.VIEW)
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.sacramentsService.findOne(id, scope);
+  }
 
-    @Get(':id/certificate')
-    @ApiOperation({ summary: 'Generate sacrament certificate (PDF)' })
-    @ApiResponse({ status: 200, description: 'Certificate generated' })
-    generateCertificate(@Param('id') id: string) {
-        return this.sacramentsService.generateCertificate(id);
-    }
+  @Get(':id/certificate')
+  @RequirePermission(R.SACRAMENTS, A.DOWNLOAD)
+  @ApiQuery({ name: 'lang', required: false, enum: ['fr', 'en', 'rw'] })
+  @ApiOperation({ summary: 'Certificate as PDF in the reader’s language (?lang=fr|en|rw or Accept-Language)' })
+  async generateCertificate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Scope() scope: AccessScope,
+    @Res() res: Response,
+    @Req() req: Request,
+  ) {
+    const lang = langOfRequest(req) as CertificateLang;
+    const { pdf, filename } = await this.sacramentsService.generateCertificate(id, lang, scope);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${filename}"` });
+    res.send(pdf);
+  }
 
-    @Patch(':id')
-    @ApiOperation({ summary: 'Update a sacrament record' })
-    @ApiResponse({ status: 200, description: 'Sacrament updated successfully' })
-    @ApiResponse({ status: 404, description: 'Sacrament not found' })
-    update(
-        @Param('id') id: string,
-        @Body() updateSacramentDto: UpdateSacramentDto,
-    ) {
-        return this.sacramentsService.update(id, updateSacramentDto);
-    }
+  @Patch(':id')
+  @RequirePermission(R.SACRAMENTS, A.UPDATE)
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSacramentDto, @Scope() scope: AccessScope) {
+    return this.sacramentsService.update(id, dto, scope);
+  }
 
-    @Delete(':id')
-    @ApiOperation({ summary: 'Delete a sacrament record' })
-    @ApiResponse({ status: 200, description: 'Sacrament deleted successfully' })
-    @ApiResponse({ status: 404, description: 'Sacrament not found' })
-    remove(@Param('id') id: string) {
-        return this.sacramentsService.remove(id);
-    }
+  @Delete(':id')
+  @RequirePermission(R.SACRAMENTS, A.DELETE)
+  remove(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.sacramentsService.remove(id, scope);
+  }
 }

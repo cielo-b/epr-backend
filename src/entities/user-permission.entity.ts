@@ -13,6 +13,7 @@ export enum PermissionResource {
     COMMUNITIES = 'COMMUNITIES',
     SETTINGS = 'SETTINGS',
     AUDIT_LOGS = 'AUDIT_LOGS',
+    USERS = 'USERS',
 }
 
 export enum PermissionAction {

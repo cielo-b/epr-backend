@@ -19,6 +19,8 @@ export enum ContributionType {
     MISSION_FUND = 'mission_fund',
     THANKSGIVING = 'thanksgiving',
     PLEDGE = 'pledge',
+    DONATION = 'donation',
+    PARTNER_GRANT = 'partner_grant',
     OTHER = 'other',
 }
 
@@ -36,6 +38,13 @@ export class Contribution {
 
     @Column({ unique: true })
     receiptNumber: string;
+
+    // Fund / project the money belongs to (e.g. "general", "building", a partner project).
+    @Column({ default: 'general' })
+    fund: string;
+
+    @Column({ length: 3, default: 'RWF' })
+    currency: string;
 
     @Column({ type: 'enum', enum: ContributionType })
     type: ContributionType;

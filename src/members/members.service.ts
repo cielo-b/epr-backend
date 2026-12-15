@@ -1,223 +1,185 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, SelectQueryBuilder } from 'typeorm';
 import { Member, MemberStatus } from '../entities/member.entity';
+import { Parish } from '../entities/parish.entity';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
-import { User, UserRole } from '../entities/user.entity';
+import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
+import { paging } from '../common/dto/paging';
+
+export interface MemberFilters {
+  parishId?: string;
+  communityId?: string;
+  status?: MemberStatus;
+  limit?: string;
+  offset?: string;
+}
 
 @Injectable()
 export class MembersService {
-    constructor(
-        @InjectRepository(Member)
-        private memberRepository: Repository<Member>,
-    ) { }
+  constructor(
+    @InjectRepository(Member) private memberRepository: Repository<Member>,
+    @InjectRepository(Parish) private parishRepository: Repository<Parish>,
+    private readonly scopeService: AccessScopeService,
+  ) {}
 
-    async create(createMemberDto: CreateMemberDto, user?: User): Promise<Member> {
-        // Enforce scope on creation if user is not superadmin
-        if (user && user.role !== UserRole.SUPERADMIN && user.customRole) {
-            const { level, targetId } = user.customRole;
-            if (level === 'PRESBYTERY') createMemberDto.parishId = undefined; // Presbytery roles might manage parishes but createMemberDto usually targets a parish?
-            if (level === 'PARISH' && createMemberDto.parishId !== targetId) {
-                createMemberDto.parishId = targetId; // Force to their parish
-            }
-            if (level === 'COMMUNITY' && createMemberDto.communityId !== targetId) {
-                createMemberDto.communityId = targetId; // Force to their community
-            }
-        }
+  private query(scope: AccessScope): SelectQueryBuilder<Member> {
+    const qb = this.memberRepository
+      .createQueryBuilder('member')
+      .leftJoinAndSelect('member.parish', 'parish')
+      .leftJoinAndSelect('member.community', 'community');
+    const s = this.scopeService.sql(scope, 'member', { community: true });
+    if (s) qb.andWhere(s.clause, s.params);
+    return qb;
+  }
 
-        // Check if membership number already exists
-        const existing = await this.memberRepository.findOne({
-            where: { membershipNumber: createMemberDto.membershipNumber },
-        });
-
-        if (existing) {
-            throw new BadRequestException('Membership number already exists');
-        }
-
-        const member = this.memberRepository.create(createMemberDto);
-        return await this.memberRepository.save(member);
+  /** PARISHCODE-000123, unique across the church. */
+  private async generateMembershipNumber(parishId: string): Promise<string> {
+    const parish = await this.parishRepository.findOne({ where: { id: parishId }, select: ['id', 'code'] });
+    const prefix = (parish?.code || 'EPR').toUpperCase();
+    let n = (await this.memberRepository.count({ where: { parishId } })) + 1;
+    for (;;) {
+      const candidate = `${prefix}-${String(n).padStart(6, '0')}`;
+      if (!(await this.memberRepository.findOne({ where: { membershipNumber: candidate }, select: ['id'] }))) return candidate;
+      n++;
     }
+  }
 
-    async findAll(filters?: {
-        parishId?: string;
-        communityId?: string;
-        status?: MemberStatus;
-    }, user?: User): Promise<Member[]> {
-        const query: any = {
-            relations: ['parish', 'community'],
-            order: { lastName: 'ASC', firstName: 'ASC' },
-        };
+  async create(dto: CreateMemberDto, scope: AccessScope): Promise<Member> {
+    await this.scopeService.prepareWrite(scope, dto, 'parish');
+    if (!dto.parishId) throw new BadRequestException('parishId is required');
 
-        const where: any = {};
-        if (filters?.parishId) where.parishId = filters.parishId;
-        if (filters?.communityId) where.communityId = filters.communityId;
-        if (filters?.status) where.status = filters.status;
-
-        // Apply Scope Filtering
-        if (user && user.role !== UserRole.SUPERADMIN && user.customRole) {
-            const { level, targetId } = user.customRole;
-            if (level === 'PRESBYTERY') {
-                // If there's a relation from Parish to Presbytery, we should filter by that.
-                // Assuming Member has parish which has presbyteryId or Member has presbyteryId.
-                // Looking at entity, Member has parishId.
-                // For simplicity, let's assume we filter by parishId if we have one, or just the level.
-            } else if (level === 'PARISH') {
-                where.parishId = targetId;
-            } else if (level === 'COMMUNITY') {
-                where.communityId = targetId;
-            }
-        }
-
-        if (Object.keys(where).length > 0) {
-            query.where = where;
-        }
-
-        return await this.memberRepository.find(query);
+    if (dto.membershipNumber) {
+      if (await this.memberRepository.findOne({ where: { membershipNumber: dto.membershipNumber } })) {
+        throw new BadRequestException('Membership number already exists');
+      }
+    } else {
+      dto.membershipNumber = await this.generateMembershipNumber(dto.parishId);
     }
+    if (dto.consentGiven && !dto.consentDate) dto.consentDate = new Date().toISOString().slice(0, 10);
+    const { presbyteryId: _ignored, ...data } = dto as CreateMemberDto & { presbyteryId?: string };
+    return this.memberRepository.save(this.memberRepository.create(data));
+  }
 
-    async findOne(id: string, user?: User): Promise<Member> {
-        const member = await this.memberRepository.findOne({
-            where: { id },
-            relations: ['parish', 'community'],
-        });
+  async findAll(scope: AccessScope, filters: MemberFilters = {}): Promise<Member[]> {
+    const qb = this.query(scope).orderBy('member.lastName', 'ASC').addOrderBy('member.firstName', 'ASC');
+    if (filters.parishId) qb.andWhere('member.parishId = :parishId', { parishId: filters.parishId });
+    if (filters.communityId) qb.andWhere('member.communityId = :communityId', { communityId: filters.communityId });
+    if (filters.status) qb.andWhere('member.status = :status', { status: filters.status });
+    const { take, skip } = paging(filters.limit, filters.offset);
+    return qb.take(take).skip(skip).getMany();
+  }
 
-        if (!member) {
-            throw new NotFoundException(`Member with ID ${id} not found`);
-        }
+  async findOne(id: string, scope: AccessScope): Promise<Member> {
+    const member = await this.query(scope).andWhere('member.id = :id', { id }).getOne();
+    if (!member) throw new NotFoundException(`Member with ID ${id} not found`);
+    return member;
+  }
 
-        // Check scope if user is provided
-        if (user && user.role !== UserRole.SUPERADMIN && user.customRole) {
-            const { level, targetId } = user.customRole;
-            if (level === 'PARISH' && member.parishId !== targetId) {
-                throw new NotFoundException('Access denied to this member (Out of scope)');
-            }
-            if (level === 'COMMUNITY' && member.communityId !== targetId) {
-                throw new NotFoundException('Access denied to this member (Out of scope)');
-            }
-        }
+  async findByMembershipNumber(membershipNumber: string, scope: AccessScope): Promise<Member> {
+    const member = await this.query(scope).andWhere('member.membershipNumber = :n', { n: membershipNumber }).getOne();
+    if (!member) throw new NotFoundException(`Member with membership number ${membershipNumber} not found`);
+    return member;
+  }
 
-        return member;
+  async update(id: string, dto: UpdateMemberDto, scope: AccessScope): Promise<Member> {
+    const member = await this.findOne(id, scope);
+    if (dto.parishId && dto.parishId !== member.parishId) {
+      throw new BadRequestException('Use the transfer action to move a member to another parish');
     }
-
-    async findByMembershipNumber(membershipNumber: string): Promise<Member> {
-        const member = await this.memberRepository.findOne({
-            where: { membershipNumber },
-            relations: ['parish', 'community'],
-        });
-
-        if (!member) {
-            throw new NotFoundException(
-                `Member with membership number ${membershipNumber} not found`,
-            );
-        }
-
-        return member;
+    if (dto.communityId !== undefined && dto.communityId !== member.communityId) {
+      await this.scopeService.prepareWrite(scope, { parishId: member.parishId, communityId: dto.communityId }, 'community');
     }
-
-    async update(id: string, updateMemberDto: UpdateMemberDto, user?: User): Promise<Member> {
-        const member = await this.findOne(id, user);
-
-        // If updating membership number, check uniqueness
-        if (
-            updateMemberDto.membershipNumber &&
-            updateMemberDto.membershipNumber !== member.membershipNumber
-        ) {
-            const existing = await this.memberRepository.findOne({
-                where: { membershipNumber: updateMemberDto.membershipNumber },
-            });
-            if (existing) {
-                throw new BadRequestException('Membership number already exists');
-            }
-        }
-
-        Object.assign(member, updateMemberDto);
-        return await this.memberRepository.save(member);
+    if (dto.membershipNumber && dto.membershipNumber !== member.membershipNumber) {
+      if (await this.memberRepository.findOne({ where: { membershipNumber: dto.membershipNumber } })) {
+        throw new BadRequestException('Membership number already exists');
+      }
     }
+    delete (member as any).parish;
+    delete (member as any).community;
+    Object.assign(member, dto);
+    return this.memberRepository.save(member);
+  }
 
-    async remove(id: string, user?: User): Promise<void> {
-        const member = await this.findOne(id, user);
-        await this.memberRepository.remove(member);
-    }
+  async remove(id: string, scope: AccessScope): Promise<void> {
+    const member = await this.findOne(id, scope);
+    await this.memberRepository.remove(member);
+  }
 
-    async transferMember(
-        id: string,
-        newParishId: string,
-        newCommunityId?: string,
-        user?: User,
-    ): Promise<Member> {
-        const member = await this.findOne(id, user);
+  /**
+   * Moves a member to another parish (anywhere in EPR, as with a letter of
+   * transfer). The sending parish must be in the caller's scope; community-level
+   * users cannot transfer.
+   */
+  async transferMember(id: string, newParishId: string, newCommunityId: string | undefined, scope: AccessScope) {
+    if (scope.communityId) throw new ForbiddenException('Transfers are done by the parish');
+    const member = await this.findOne(id, scope);
+    if (newParishId === member.parishId) throw new BadRequestException('The member is already in this parish');
+    await this.scopeService.prepareWrite({ all: true, level: scope.level, parishIds: [] }, {
+      parishId: newParishId,
+      communityId: newCommunityId,
+    });
+    member.transferredFrom = member.parishId;
+    member.transferredTo = newParishId;
+    member.transferDate = new Date();
+    member.parishId = newParishId;
+    member.communityId = newCommunityId || null;
+    member.status = MemberStatus.ACTIVE;
+    delete (member as any).parish;
+    delete (member as any).community;
+    return this.memberRepository.save(member);
+  }
 
-        member.transferredTo = member.parishId;
-        member.transferDate = new Date();
-        member.parishId = newParishId;
-        member.communityId = newCommunityId || null;
-        member.status = MemberStatus.TRANSFERRED;
+  async markAsDeceased(id: string, deceasedDate: Date, scope: AccessScope): Promise<Member> {
+    const member = await this.findOne(id, scope);
+    member.status = MemberStatus.DECEASED;
+    member.deceasedDate = deceasedDate;
+    member.isActive = false;
+    delete (member as any).parish;
+    delete (member as any).community;
+    return this.memberRepository.save(member);
+  }
 
-        return await this.memberRepository.save(member);
-    }
+  async search(q: string, scope: AccessScope): Promise<Member[]> {
+    return this.query(scope)
+      .andWhere(
+        '(member.firstName ILIKE :q OR member.lastName ILIKE :q OR member.membershipNumber ILIKE :q OR member.phone ILIKE :q OR member.email ILIKE :q)',
+        { q: `%${q ?? ''}%` },
+      )
+      .orderBy('member.lastName', 'ASC')
+      .addOrderBy('member.firstName', 'ASC')
+      .take(100)
+      .getMany();
+  }
 
-    async markAsDeceased(id: string, deceasedDate: Date, user?: User): Promise<Member> {
-        const member = await this.findOne(id, user);
-
-        member.status = MemberStatus.DECEASED;
-        member.deceasedDate = deceasedDate;
-        member.isActive = false;
-
-        return await this.memberRepository.save(member);
-    }
-
-    async search(query: string, user?: User): Promise<Member[]> {
-        const builder = this.memberRepository
-            .createQueryBuilder('member')
-            .leftJoinAndSelect('member.parish', 'parish')
-            .leftJoinAndSelect('member.community', 'community')
-            .where('(member.firstName ILIKE :query OR member.lastName ILIKE :query OR member.membershipNumber ILIKE :query OR member.phone ILIKE :query OR member.email ILIKE :query)', { query: `%${query}%` })
-            .orderBy('member.lastName', 'ASC')
-            .addOrderBy('member.firstName', 'ASC');
-
-        // Apply Scope Filtering
-        if (user && user.role !== UserRole.SUPERADMIN && user.customRole) {
-            const { level, targetId } = user.customRole;
-            if (level === 'PARISH') {
-                builder.andWhere('member.parishId = :targetId', { targetId });
-            } else if (level === 'COMMUNITY') {
-                builder.andWhere('member.communityId = :targetId', { targetId });
-            }
-        }
-
-        return await builder.getMany();
-    }
-
-    async getStatisticsByParish(parishId: string): Promise<any> {
-        const members = await this.findAll({ parishId });
-
-        const total = members.length;
-        const active = members.filter(m => m.status === MemberStatus.ACTIVE).length;
-        const baptized = members.filter(m => m.baptismDate).length;
-        const confirmed = members.filter(m => m.confirmationDate).length;
-        const married = members.filter(m => m.marriageDate).length;
-
-        const byGender = {
-            male: members.filter(m => m.gender === 'male').length,
-            female: members.filter(m => m.gender === 'female').length,
-        };
-
-        const byMaritalStatus = {
-            single: members.filter(m => m.maritalStatus === 'single').length,
-            married: members.filter(m => m.maritalStatus === 'married').length,
-            widowed: members.filter(m => m.maritalStatus === 'widowed').length,
-            divorced: members.filter(m => m.maritalStatus === 'divorced').length,
-        };
-
-        return {
-            total,
-            active,
-            baptized,
-            confirmed,
-            married,
-            byGender,
-            byMaritalStatus,
-        };
-    }
+  /** Counts computed in the database, not by loading every member. */
+  async getStatisticsByParish(parishId: string, scope: AccessScope) {
+    this.scopeService.assertCovers(scope, { parishId, communityId: scope.communityId }, 'parish');
+    const base = () => {
+      const qb = this.memberRepository.createQueryBuilder('m').where('m.parishId = :parishId', { parishId });
+      if (scope.communityId) qb.andWhere('m.communityId = :cid', { cid: scope.communityId });
+      return qb;
+    };
+    const [total, active, baptized, confirmed, married, gender, marital] = await Promise.all([
+      base().getCount(),
+      base().andWhere('m.status = :s', { s: MemberStatus.ACTIVE }).getCount(),
+      base().andWhere('m.baptismDate IS NOT NULL').getCount(),
+      base().andWhere('m.confirmationDate IS NOT NULL').getCount(),
+      base().andWhere('m.marriageDate IS NOT NULL').getCount(),
+      base().select('m.gender', 'k').addSelect('COUNT(*)', 'n').groupBy('m.gender').getRawMany(),
+      base().select('m.maritalStatus', 'k').addSelect('COUNT(*)', 'n').groupBy('m.maritalStatus').getRawMany(),
+    ]);
+    const tally = (rows: any[], keys: string[]) =>
+      Object.fromEntries(keys.map((k) => [k, Number(rows.find((r) => r.k === k)?.n ?? 0)]));
+    return {
+      total,
+      active,
+      baptized,
+      confirmed,
+      married,
+      byGender: tally(gender, ['male', 'female']),
+      byMaritalStatus: tally(marital, ['single', 'married', 'widowed', 'divorced']),
+    };
+  }
 }

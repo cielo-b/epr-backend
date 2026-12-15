@@ -1,61 +1,58 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Controller, Get } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { UserRole } from '../entities/user.entity';
+import { RequirePermission } from '../common/access/require-permission.decorator';
+import { Scope } from '../common/access/scope.decorator';
+import { AccessScope } from '../common/access/access-scope.service';
+import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
 
 @ApiTags('Admin')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller('admin')
 export class AdminController {
-    constructor(private readonly adminService: AdminService) { }
+  constructor(private readonly adminService: AdminService) {}
 
-    @Get('dashboard')
-    @ApiOperation({ summary: 'Get admin dashboard statistics' })
-    @ApiResponse({ status: 200, description: 'Dashboard statistics retrieved successfully' })
-    getDashboardStats() {
-        return this.adminService.getDashboardStats();
-    }
+  @Get('dashboard')
+  @ApiOperation({ summary: 'Dashboard figures for the caller’s part of the church' })
+  getDashboardStats(@Scope() scope: AccessScope) {
+    return this.adminService.getDashboardStats(scope);
+  }
 
-    @Get('system-health')
-    @ApiOperation({ summary: 'Get system health status' })
-    @ApiResponse({ status: 200, description: 'System health status' })
-    getSystemHealth() {
-        return this.adminService.getSystemHealth();
-    }
+  @Get('system-health')
+  @Roles(UserRole.SUPERADMIN)
+  getSystemHealth() {
+    return this.adminService.getSystemHealth();
+  }
 
-    @Get('statistics/users')
-    @ApiOperation({ summary: 'Get detailed user statistics' })
-    @ApiResponse({ status: 200, description: 'User statistics' })
-    getUserStatistics() {
-        return this.adminService.getUserStatistics();
-    }
+  @Get('statistics/users')
+  @RequirePermission(R.USERS, A.VIEW)
+  getUserStatistics(@Scope() scope: AccessScope) {
+    return this.adminService.getUserStatistics(scope);
+  }
 
-    @Get('statistics/church')
-    @ApiOperation({ summary: 'Get church statistics' })
-    @ApiResponse({ status: 200, description: 'Church statistics' })
-    getChurchStatistics() {
-        return this.adminService.getChurchStatistics();
-    }
+  @Get('statistics/church')
+  @RequirePermission(R.MEMBERS, A.VIEW)
+  getChurchStatistics(@Scope() scope: AccessScope) {
+    return this.adminService.getChurchStatistics(scope);
+  }
 
-    @Get('statistics/financial')
-    @ApiOperation({ summary: 'Get financial statistics' })
-    @ApiResponse({ status: 200, description: 'Financial statistics' })
-    getFinancialStatistics() {
-        return this.adminService.getFinancialStatistics();
-    }
+  @Get('statistics/financial')
+  @RequirePermission(R.CONTRIBUTIONS, A.VIEW)
+  getFinancialStatistics(@Scope() scope: AccessScope) {
+    return this.adminService.getFinancialStatistics(scope);
+  }
 
-    @Get('statistics/expenses')
-    @ApiOperation({ summary: 'Get detailed expense statistics' })
-    @ApiResponse({ status: 200, description: 'Expense statistics' })
-    getExpenseStatistics() {
-        return this.adminService.getExpenseStatistics();
-    }
+  @Get('statistics/expenses')
+  @RequirePermission(R.EXPENSES, A.VIEW)
+  getExpenseStatistics(@Scope() scope: AccessScope) {
+    return this.adminService.getExpenseStatistics(scope);
+  }
 
-    @Get('statistics/clergy')
-    @ApiOperation({ summary: 'Get detailed clergy statistics' })
-    @ApiResponse({ status: 200, description: 'Clergy statistics' })
-    getClergyStatistics() {
-        return this.adminService.getClergyStatistics();
-    }
+  @Get('statistics/clergy')
+  @RequirePermission(R.CLERGY, A.VIEW)
+  getClergyStatistics(@Scope() scope: AccessScope) {
+    return this.adminService.getClergyStatistics(scope);
+  }
 }

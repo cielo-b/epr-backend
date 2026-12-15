@@ -1,11 +1,12 @@
-import { IsString, IsEnum, IsNumber, IsDateString, IsOptional, IsUrl } from 'class-validator';
+import { IsString, IsEnum, IsNumber, IsDateString, IsOptional, IsUUID, IsPositive, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ExpenseCategory, ExpenseStatus } from '../../entities/expense.entity';
+import { ExpenseCategory } from '../../entities/expense.entity';
 
 export class CreateExpenseDto {
-    @ApiProperty()
+    @ApiPropertyOptional({ description: 'Generated if omitted' })
+    @IsOptional()
     @IsString()
-    voucherNumber: string;
+    voucherNumber?: string;
 
     @ApiProperty({ enum: ExpenseCategory })
     @IsEnum(ExpenseCategory)
@@ -16,7 +17,8 @@ export class CreateExpenseDto {
     description: string;
 
     @ApiProperty()
-    @IsNumber()
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @IsPositive()
     amount: number;
 
     @ApiProperty()
@@ -24,12 +26,12 @@ export class CreateExpenseDto {
     date: string;
 
     @ApiPropertyOptional()
-    @IsString()
+    @IsUUID()
     @IsOptional()
     parishId?: string;
 
     @ApiPropertyOptional()
-    @IsString()
+    @IsUUID()
     @IsOptional()
     presbyteryId?: string;
 
@@ -48,21 +50,6 @@ export class CreateExpenseDto {
     @IsOptional()
     payeeAccount?: string;
 
-    @ApiPropertyOptional({ enum: ExpenseStatus })
-    @IsEnum(ExpenseStatus)
-    @IsOptional()
-    status?: ExpenseStatus;
-
-    @ApiPropertyOptional()
-    @IsString()
-    @IsOptional()
-    requestedBy?: string;
-
-    @ApiPropertyOptional()
-    @IsString()
-    @IsOptional()
-    requestedByName?: string;
-
     @ApiPropertyOptional()
     @IsString()
     @IsOptional()
@@ -71,15 +58,15 @@ export class CreateExpenseDto {
     @ApiPropertyOptional()
     @IsString()
     @IsOptional()
-    transactionReference?: string;
-
-    @ApiPropertyOptional()
-    @IsUrl()
-    @IsOptional()
-    receiptUrl?: string;
-
-    @ApiPropertyOptional()
-    @IsString()
-    @IsOptional()
     notes?: string;
+
+    @ApiPropertyOptional({ description: 'Fund / project (default "general")' })
+    @IsOptional()
+    @IsString()
+    fund?: string;
+
+    @ApiPropertyOptional({ description: 'ISO currency code (default RWF)' })
+    @IsOptional()
+    @Matches(/^[A-Z]{3}$/)
+    currency?: string;
 }

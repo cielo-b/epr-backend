@@ -1,4 +1,6 @@
-import { IsEmail, IsString, MinLength, IsEnum, IsOptional, IsBoolean, ValidateNested } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsEmail, IsString, MinLength, IsEnum, IsOptional, IsBoolean, ValidateNested, IsUUID } from 'class-validator';
+import { IsIn } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { UserRole } from '../../entities/user.entity';
@@ -9,10 +11,10 @@ export class CreateUserDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ example: 'password123', minLength: 6, required: false })
+  @ApiProperty({ example: 'a-long-passphrase', minLength: 8, required: false })
   @IsOptional()
   @IsString()
-  @MinLength(6)
+  @MinLength(8)
   password?: string;
 
   @ApiProperty({ example: 'John' })
@@ -47,5 +49,24 @@ export class CreateUserDto {
   @IsOptional()
   @IsString()
   customRoleId?: string;
-}
 
+  @ApiProperty({ required: false, description: 'Presbytery the user works in' })
+  @IsOptional()
+  @IsUUID()
+  presbyteryId?: string;
+
+  @ApiProperty({ required: false, description: 'Parish the user works in' })
+  @IsOptional()
+  @IsUUID()
+  parishId?: string;
+
+  @ApiProperty({ required: false, description: 'Community the user leads or belongs to' })
+  @IsOptional()
+  @IsUUID()
+  communityId?: string;
+
+  @ApiPropertyOptional({ enum: ['en', 'fr', 'rw'], description: 'Language of the invitation email and notifications' })
+  @IsOptional()
+  @IsIn(['en', 'fr', 'rw'])
+  preferredLanguage?: 'en' | 'fr' | 'rw';
+}

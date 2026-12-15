@@ -24,12 +24,28 @@ export class AuditLog {
     @CreateDateColumn()
     timestamp: Date;
 
-    @Column()
+    @Column({ nullable: true })
     actorId: string;
 
-    @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true })
-    actor: User;
+    @Column({ nullable: true })
+    actorName: string;
+
+    // Unit the action belongs to, so leaders see the log of their own units only.
+    @Column({ type: 'uuid', nullable: true })
+    parishId: string;
+
+    @Column({ type: 'uuid', nullable: true })
+    presbyteryId: string;
 
     @Column({ nullable: true })
     ipAddress: string;
+
+    @Column({ nullable: true })
+    userAgent: string;
+
+    @Column({ nullable: true })
+    outcome: string; // success | failure
+
+    @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true })
+    actor: User;
 }

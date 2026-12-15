@@ -16,6 +16,7 @@ export enum SacramentType {
     CONFIRMATION = 'confirmation',
     MARRIAGE = 'marriage',
     HOLY_COMMUNION = 'holy_communion',
+    FUNERAL = 'funeral',
 }
 
 @Entity('sacraments')
@@ -40,6 +41,10 @@ export class Sacrament {
 
     @Column()
     memberName: string;
+
+    // Where the service took place (church / chapel), if not the parish church.
+    @Column({ nullable: true })
+    location: string;
 
     @Column({ type: 'date', nullable: true })
     memberDateOfBirth: Date;
@@ -72,6 +77,20 @@ export class Sacrament {
     sponsorName: string;
 
     @Column({ nullable: true })
+    confirmationName: string;
+
+    // For Marriage: civil marriage certificate number (marriages are registered civilly first)
+    @Column({ nullable: true })
+    civilMarriageNumber: string;
+
+    // For Funeral
+    @Column({ type: 'date', nullable: true })
+    deathDate: Date;
+
+    @Column({ nullable: true })
+    burialPlace: string;
+
+    @Column({ nullable: true })
     baptismDate: Date;
 
     @Column({ nullable: true })
@@ -81,7 +100,7 @@ export class Sacrament {
     @Column({ nullable: true })
     clergyId: string;
 
-    @Column()
+    @Column({ nullable: true })
     clergyName: string;
 
     @Column({ nullable: true })

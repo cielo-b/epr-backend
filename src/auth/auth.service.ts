@@ -1,12 +1,17 @@
-import { Injectable, UnauthorizedException, ForbiddenException } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service';
+import { Lang } from '../common/i18n/lang';
+import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
+import * as crypto from 'crypto';
 import { UsersService } from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
-import { ConfigService } from '@nestjs/config';
 import { EmailService } from '../email/email.service';
-import * as nodeCrypto from 'crypto';
 import { CreateSuperAdminDto } from './dto/create-superadmin.dto';
+
+// Compared against when the email is unknown, so both cases take the same time.
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
 
 @Injectable()
 export class AuthService {
@@ -15,27 +20,38 @@ export class AuthService {
     private jwtService: JwtService,
     private configService: ConfigService,
     private emailService: EmailService,
-  ) { }
+    private auditService: AuditService,
+  ) {}
 
-  async validateUser(email: string, password: string): Promise<any> {
-    const user = await this.usersService.findByEmail(email);
-    if (!user || !user.isActive) {
+  async validateUser(email: string, password: string) {
+    const user = await this.usersService.findByEmailWithPassword(email);
+    const ok = await bcrypt.compare(password, user?.password ?? DUMMY_HASH);
+    if (!user || !ok || !user.isActive) {
       throw new UnauthorizedException('Invalid credentials');
     }
-
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    const { password: _, ...result } = user;
-    return result;
+    const { password: _, ...safe } = user;
+    return safe;
   }
 
-  async login(loginDto: LoginDto) {
-    const user = await this.validateUser(loginDto.email, loginDto.password);
-    const payload = { email: user.email, sub: user.id, role: user.role };
-
+  async login(loginDto: LoginDto, meta: { ip?: string; userAgent?: string } = {}) {
+    let user: Awaited<ReturnType<AuthService['validateUser']>>;
+    try {
+      user = await this.validateUser(loginDto.email, loginDto.password);
+    } catch (e) {
+      await this.auditService.log({
+        action: 'LOGIN', module: 'auth', outcome: 'failure',
+        description: 'Failed login', payload: { email: loginDto.email?.toLowerCase() },
+        ipAddress: meta.ip, userAgent: meta.userAgent,
+      });
+      throw e;
+    }
+    await this.auditService.log({
+      action: 'LOGIN', module: 'auth', description: 'Login',
+      actorId: user.id, actorName: `${user.firstName} ${user.lastName}`,
+      parishId: user.parishId, presbyteryId: user.presbyteryId,
+      ipAddress: meta.ip, userAgent: meta.userAgent,
+    });
+    const payload = { sub: user.id, role: user.role };
     return {
       access_token: this.jwtService.sign(payload),
       user: {
@@ -44,106 +60,57 @@ export class AuthService {
         firstName: user.firstName,
         lastName: user.lastName,
         role: user.role,
+        presbyteryId: user.presbyteryId,
+        parishId: user.parishId,
+        communityId: user.communityId,
+        avatarUrl: user.avatarUrl,
+        preferredLanguage: user.preferredLanguage,
       },
-    };
-  }
-
-  async verifySuperAdminKey(superadminCreationKey: string) {
-    const expectedKey = this.configService.get<string>('SUPERADMIN_CREATION_KEY');
-
-    if (!expectedKey || superadminCreationKey !== expectedKey) {
-      throw new ForbiddenException('Invalid or missing super admin creation key');
-    }
-
-    // Optionally, you could also check whether a Superadmin already exists here using usersService
-
-    const token = this.jwtService.sign(
-      { isSuperAdminCreationAuthorized: true },
-      {
-        expiresIn: '10m',
-      },
-    );
-
-    return {
-      message: 'Superadmin creation authorized.',
-      token,
     };
   }
 
   private ensureValidSuperadminKey(key: string) {
-    const expectedKey = this.configService.get<string>('SUPERADMIN_CREATION_KEY');
-
-    if (!expectedKey || key !== expectedKey) {
+    const expected = this.configService.get<string>('SUPERADMIN_CREATION_KEY');
+    if (!expected || expected.length < 24 || !key) {
+      throw new ForbiddenException('Invalid or missing super admin creation key');
+    }
+    const a = crypto.createHash('sha256').update(key).digest();
+    const b = crypto.createHash('sha256').update(expected).digest();
+    if (!crypto.timingSafeEqual(a, b)) {
       throw new ForbiddenException('Invalid or missing super admin creation key');
     }
   }
 
-  async createSuperAdmin(dto: CreateSuperAdminDto) {
-    this.ensureValidSuperadminKey(dto.superadminCreationKey);
-    return this.usersService.createSuperAdmin(dto);
+  async verifySuperAdminKey(superadminCreationKey: string) {
+    this.ensureValidSuperadminKey(superadminCreationKey);
+    return { message: 'Key is valid.' };
   }
 
-  async forgotPassword(email: string) {
-    const user = await this.usersService.findByEmail(email);
-    if (!user) {
-      // Don't reveal if user exists
-      return { message: 'If this email exists, a password reset link has been sent.' };
+  /** One-time bootstrap: works only while no system administrator exists. */
+  async createSuperAdmin(dto: CreateSuperAdminDto) {
+    this.ensureValidSuperadminKey(dto.superadminCreationKey);
+    try {
+      const user = await this.usersService.createSuperAdmin(dto);
+      return { id: user.id, email: user.email, role: user.role };
+    } catch (e) {
+      if (e instanceof ConflictException) throw new ForbiddenException('Setup has already been completed');
+      throw e;
     }
+  }
 
-    const token = nodeCrypto.randomBytes(32).toString('hex');
-    const expires = new Date(Date.now() + 1 * 60 * 60 * 1000); // 1 hour
-
-    await this.usersService.saveResetToken(user.id, token, expires);
-    await this.emailService.sendPasswordResetEmail(user.email, token, user.firstName);
-
-    return { message: 'If this email exists, a password reset link has been sent.' };
+  async forgotPassword(email: string, lang?: Lang) {
+    const generic = { message: 'If this email exists, a password reset link has been sent.' };
+    const user = await this.usersService.findByEmail(email);
+    if (!user || !user.isActive) return generic;
+    const token = await this.usersService.issueResetToken(user.id);
+    await this.emailService.sendPasswordResetEmail(user.email, token, user.firstName, user.preferredLanguage ?? lang);
+    return generic;
   }
 
   async setPassword(token: string, newPassword: string) {
-    let user = await this.usersService.findByResetToken(token);
-
-    // In production we would assume token is hashed in DB, so we would compare bcrypt.compare(token, user.resetToken)
-    // checking all users? No, usually you lookup by resetToken column directly if it's unique.
-    // If we store hashed token, we can't lookup by it. We would need to pass email + token.
-    // But since we implemented storing RAW token in `resetToken` column in UsersService (Step 2202), direct lookup is fine.
-
-    if (!user) {
-      throw new UnauthorizedException('Invalid or expired token');
-    }
-
-    if (user.resetTokenExpires && user.resetTokenExpires < new Date()) {
-      throw new UnauthorizedException('Token expired');
-    }
-
-    // Hash new password
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-    // Update user
-    await this.usersService.update(user.id, {
-      password: newPassword, // UpdateUserDto handles hashing?? No, usually service does.
-      // Wait, UsersService.update handles hashing if password provided? 
-      // Let's check UsersService.update again. Yes (Step 2142, line 110).
-    } as any);
-
-    // We need to clear the token, but UsersService.update might not allow ad-hoc column updates unless we cast or modify DTO.
-    // Let's modify UsersService.update or just do it via repository here if we had access? 
-    // We don't have access to repo here. 
-    // We can just rely on UsersService.usersRepository which is private.
-    // Better way: UsersService should have a specific method or modify Update logic.
-    // Actually, let's create a clearResetToken method in UsersService or just manually update if we can access repo (we can't).
-
-    // Simpler: Just re-fetch and save via repository? No access.
-    // We must rely on `UsersService.update`. 
-    // But `UpdateUserDto` doesn't have `resetToken`.
-    // Let's add `resetToken` to `UpdateUserDto` or create a specific method `updatePasswordAndClearToken` in UsersService.
-
-    // For now, let's just update the password. The token will remain but we can expire it.
-    // Actually, reusing a token is bad.
-
-    // Let's add `clearResetToken` to `UsersService` to be clean.
-    await this.usersService.clearResetToken(user.id);
-
+    const user = await this.usersService.findByValidToken(token);
+    if (!user) throw new UnauthorizedException('Invalid or expired token');
+    await this.usersService.setPassword(user.id, newPassword);
     return { message: 'Password set successfully' };
   }
 }
-

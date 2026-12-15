@@ -1,160 +1,120 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Community } from '../entities/community.entity';
+import { Member, MemberStatus } from '../entities/member.entity';
 import { CreateCommunityDto } from './dto/create-community.dto';
 import { UpdateCommunityDto } from './dto/update-community.dto';
+import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
+
+const NONE = '00000000-0000-0000-0000-000000000000';
 
 @Injectable()
 export class CommunitiesService {
-    constructor(
-        @InjectRepository(Community)
-        private communityRepository: Repository<Community>,
-    ) { }
+  constructor(
+    @InjectRepository(Community) private communityRepository: Repository<Community>,
+    @InjectRepository(Member) private memberRepository: Repository<Member>,
+    private readonly scopeService: AccessScopeService,
+  ) {}
 
-    async create(createCommunityDto: CreateCommunityDto): Promise<Community> {
-        // Check if code already exists
-        const existing = await this.communityRepository.findOne({
-            where: { code: createCommunityDto.code },
-        });
+  private covers(scope: AccessScope, c: Pick<Community, 'id' | 'parishId'>) {
+    return this.scopeService.covers(scope, { parishId: c.parishId, communityId: c.id });
+  }
 
-        if (existing) {
-            throw new BadRequestException('Community code already exists');
-        }
+  private scoped(alias = 'community') {
+    return this.communityRepository
+      .createQueryBuilder(alias)
+      .leftJoinAndSelect(`${alias}.parish`, 'parish')
+      .leftJoinAndSelect('parish.presbytery', 'presbytery');
+  }
 
-        const community = this.communityRepository.create(createCommunityDto);
-        return await this.communityRepository.save(community);
+  private applyScope(qb: ReturnType<CommunitiesService['scoped']>, scope: AccessScope) {
+    if (scope.all) return qb;
+    if (scope.communityId) return qb.andWhere('community.id = :cid', { cid: scope.communityId });
+    return qb.andWhere('community.parishId IN (:...pids)', { pids: scope.parishIds.length ? scope.parishIds : [NONE] });
+  }
+
+  async create(dto: CreateCommunityDto, scope: AccessScope): Promise<Community> {
+    // Communities are created by parish level and above.
+    if (scope.communityId) throw new NotFoundException('Parish not found');
+    this.scopeService.assertCovers(scope, { parishId: dto.parishId }, 'parish');
+    if (await this.communityRepository.findOne({ where: { code: dto.code } })) {
+      throw new BadRequestException('Community code already exists');
     }
+    return this.communityRepository.save(this.communityRepository.create(dto));
+  }
 
-    async findAll(filters?: {
-        parishId?: string;
-        presbyteryId?: string;
-    }): Promise<Community[]> {
-        const query: any = {
-            relations: ['parish', 'parish.presbytery'],
-            order: { name: 'ASC' },
-        };
+  async findAll(scope: AccessScope, filters: { parishId?: string; presbyteryId?: string } = {}): Promise<Community[]> {
+    const qb = this.applyScope(this.scoped(), scope).orderBy('community.name', 'ASC');
+    if (filters.parishId) qb.andWhere('community.parishId = :parishId', { parishId: filters.parishId });
+    if (filters.presbyteryId) qb.andWhere('parish.presbyteryId = :presbyteryId', { presbyteryId: filters.presbyteryId });
+    return qb.getMany();
+  }
 
-        const where: any = {};
-        if (filters?.parishId) where.parishId = filters.parishId;
+  async findOne(id: string, scope: AccessScope): Promise<Community> {
+    const community = await this.communityRepository.findOne({ where: { id }, relations: ['parish', 'parish.presbytery'] });
+    if (!community || !this.covers(scope, community)) throw new NotFoundException(`Community with ID ${id} not found`);
+    return community;
+  }
 
-        if (Object.keys(where).length > 0) {
-            query.where = where;
-        }
+  async findByCode(code: string, scope: AccessScope): Promise<Community> {
+    const community = await this.communityRepository.findOne({ where: { code }, relations: ['parish', 'parish.presbytery'] });
+    if (!community || !this.covers(scope, community)) throw new NotFoundException(`Community with code ${code} not found`);
+    return community;
+  }
 
-        const communities = await this.communityRepository.find(query);
-
-        // Filter by presbytery if needed
-        if (filters?.presbyteryId) {
-            return communities.filter(
-                (c) => c.parish?.presbyteryId === filters.presbyteryId
-            );
-        }
-
-        return communities;
+  async update(id: string, dto: UpdateCommunityDto, scope: AccessScope): Promise<Community> {
+    const community = await this.findOne(id, scope);
+    if (dto.parishId && dto.parishId !== community.parishId) {
+      if (scope.communityId) throw new NotFoundException('Parish not found');
+      this.scopeService.assertCovers(scope, { parishId: dto.parishId }, 'parish');
     }
-
-    async findOne(id: string): Promise<Community> {
-        const community = await this.communityRepository.findOne({
-            where: { id },
-            relations: ['parish', 'parish.presbytery'],
-        });
-
-        if (!community) {
-            throw new NotFoundException(`Community with ID ${id} not found`);
-        }
-
-        return community;
+    if (dto.code && dto.code !== community.code && (await this.communityRepository.findOne({ where: { code: dto.code } }))) {
+      throw new BadRequestException('Community code already exists');
     }
+    delete (community as any).parish;
+    Object.assign(community, dto);
+    return this.communityRepository.save(community);
+  }
 
-    async findByCode(code: string): Promise<Community> {
-        const community = await this.communityRepository.findOne({
-            where: { code },
-            relations: ['parish', 'parish.presbytery'],
-        });
-
-        if (!community) {
-            throw new NotFoundException(`Community with code ${code} not found`);
-        }
-
-        return community;
+  async remove(id: string, scope: AccessScope): Promise<void> {
+    const community = await this.findOne(id, scope);
+    if (await this.memberRepository.count({ where: { communityId: id } })) {
+      throw new BadRequestException('This community still has members; move them first');
     }
+    await this.communityRepository.remove(community);
+  }
 
-    async update(
-        id: string,
-        updateCommunityDto: UpdateCommunityDto,
-    ): Promise<Community> {
-        const community = await this.findOne(id);
+  async getStatistics(id: string, scope: AccessScope) {
+    const community = await this.findOne(id, scope);
+    const totalMembers = await this.memberRepository.count({ where: { communityId: id, status: MemberStatus.ACTIVE } });
+    return {
+      id: community.id,
+      name: community.name,
+      code: community.code,
+      parish: community.parish ? { id: community.parish.id, name: community.parish.name } : null,
+      presbytery: community.parish?.presbytery
+        ? { id: community.parish.presbytery.id, name: community.parish.presbytery.name }
+        : null,
+      totalMembers,
+      leader: { name: community.leaderName, phone: community.leaderPhone, email: community.leaderEmail },
+      assistant: { name: community.assistantLeaderName },
+      meetingSchedule: community.meetingSchedule,
+    };
+  }
 
-        // Check code uniqueness if updating
-        if (
-            updateCommunityDto.code &&
-            updateCommunityDto.code !== community.code
-        ) {
-            const existing = await this.communityRepository.findOne({
-                where: { code: updateCommunityDto.code },
-            });
-            if (existing) {
-                throw new BadRequestException('Community code already exists');
-            }
-        }
+  async updateStatistics(id: string, scope: AccessScope): Promise<Community> {
+    await this.findOne(id, scope);
+    const totalMembers = await this.memberRepository.count({ where: { communityId: id, status: MemberStatus.ACTIVE } });
+    await this.communityRepository.update(id, { totalMembers });
+    return this.findOne(id, scope);
+  }
 
-        Object.assign(community, updateCommunityDto);
-        return await this.communityRepository.save(community);
-    }
-
-    async remove(id: string): Promise<void> {
-        const community = await this.findOne(id);
-        await this.communityRepository.remove(community);
-    }
-
-    async getStatistics(id: string): Promise<any> {
-        const community = await this.findOne(id);
-
-        return {
-            id: community.id,
-            name: community.name,
-            code: community.code,
-            parish: {
-                id: community.parish.id,
-                name: community.parish.name,
-            },
-            presbytery: {
-                id: community.parish.presbytery?.id,
-                name: community.parish.presbytery?.name,
-            },
-            totalMembers: community.totalMembers,
-            leader: {
-                name: community.leaderName,
-                phone: community.leaderPhone,
-                email: community.leaderEmail,
-            },
-            assistant: {
-                name: community.assistantLeaderName,
-            },
-            meetingSchedule: community.meetingSchedule,
-        };
-    }
-
-    async updateStatistics(id: string): Promise<Community> {
-        const community = await this.findOne(id);
-
-        // Recalculate member count from members table
-        // This would require Member entity relationship
-        // For now, keep existing count
-
-        return await this.communityRepository.save(community);
-    }
-
-    async search(query: string): Promise<Community[]> {
-        return await this.communityRepository
-            .createQueryBuilder('community')
-            .leftJoinAndSelect('community.parish', 'parish')
-            .leftJoinAndSelect('parish.presbytery', 'presbytery')
-            .where('community.name ILIKE :query', { query: `%${query}%` })
-            .orWhere('community.code ILIKE :query', { query: `%${query}%` })
-            .orWhere('community.location ILIKE :query', { query: `%${query}%` })
-            .orderBy('community.name', 'ASC')
-            .getMany();
-    }
+  async search(query: string, scope: AccessScope): Promise<Community[]> {
+    const qb = this.scoped()
+      .where('(community.name ILIKE :q OR community.code ILIKE :q OR community.location ILIKE :q)', { q: `%${query ?? ''}%` })
+      .orderBy('community.name', 'ASC')
+      .take(50);
+    return this.applyScope(qb, scope).getMany();
+  }
 }

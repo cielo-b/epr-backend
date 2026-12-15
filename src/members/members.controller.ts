@@ -1,127 +1,92 @@
-import {
-    Controller,
-    Get,
-    Post,
-    Body,
-    Patch,
-    Param,
-    Delete,
-    Query,
-    UseGuards,
-} from '@nestjs/common';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { UserRole } from '../entities/user.entity';
-import {
-    ApiTags,
-    ApiOperation,
-    ApiResponse,
-    ApiBearerAuth,
-    ApiQuery,
-} from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { MembersService } from './members.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { MarkDeceasedDto, TransferMemberDto } from './dto/transfer-member.dto';
 import { MemberStatus } from '../entities/member.entity';
+import { RequirePermission } from '../common/access/require-permission.decorator';
+import { Scope } from '../common/access/scope.decorator';
+import { AccessScope } from '../common/access/access-scope.service';
+import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
 
 @ApiTags('Members')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller('members')
 export class MembersController {
-    constructor(private readonly membersService: MembersService) { }
+  constructor(private readonly membersService: MembersService) {}
 
-    @Post()
-    @ApiOperation({ summary: 'Register a new member' })
-    @ApiResponse({ status: 201, description: 'Member registered successfully' })
-    create(@Body() createMemberDto: CreateMemberDto, @CurrentUser() user: any) {
-        return this.membersService.create(createMemberDto, user);
-    }
+  @Post()
+  @RequirePermission(R.MEMBERS, A.CREATE)
+  @ApiOperation({ summary: 'Register a new member in your parish/community' })
+  create(@Body() dto: CreateMemberDto, @Scope() scope: AccessScope) {
+    return this.membersService.create(dto, scope);
+  }
 
-    @Get()
-    @ApiOperation({ summary: 'Get all members' })
-    @ApiQuery({ name: 'parishId', required: false })
-    @ApiQuery({ name: 'communityId', required: false })
-    @ApiQuery({ name: 'status', required: false, enum: MemberStatus })
-    @ApiResponse({ status: 200, description: 'List of members' })
-    findAll(
-        @Query('parishId') parishId?: string,
-        @Query('communityId') communityId?: string,
-        @Query('status') status?: MemberStatus,
-        @CurrentUser() user?: any,
-    ) {
-        return this.membersService.findAll({ parishId, communityId, status }, user);
-    }
+  @Get()
+  @RequirePermission(R.MEMBERS, A.VIEW)
+  @ApiQuery({ name: 'parishId', required: false })
+  @ApiQuery({ name: 'communityId', required: false })
+  @ApiQuery({ name: 'status', required: false, enum: MemberStatus })
+  @ApiQuery({ name: 'limit', required: false })
+  @ApiQuery({ name: 'offset', required: false })
+  findAll(
+    @Scope() scope: AccessScope,
+    @Query('parishId') parishId?: string,
+    @Query('communityId') communityId?: string,
+    @Query('status') status?: MemberStatus,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.membersService.findAll(scope, { parishId, communityId, status, limit, offset });
+  }
 
-    @Get('search')
-    @ApiOperation({ summary: 'Search members' })
-    @ApiQuery({ name: 'q', required: true })
-    @ApiResponse({ status: 200, description: 'Search results' })
-    search(@Query('q') query: string, @CurrentUser() user?: any) {
-        return this.membersService.search(query, user);
-    }
+  @Get('search')
+  @RequirePermission(R.MEMBERS, A.VIEW)
+  search(@Query('q') q: string, @Scope() scope: AccessScope) {
+    return this.membersService.search(q, scope);
+  }
 
-    @Get('statistics/parish/:parishId')
-    @ApiOperation({ summary: 'Get member statistics by parish' })
-    @ApiResponse({ status: 200, description: 'Parish member statistics' })
-    getStatisticsByParish(@Param('parishId') parishId: string) {
-        return this.membersService.getStatisticsByParish(parishId);
-    }
+  @Get('statistics/parish/:parishId')
+  @RequirePermission(R.MEMBERS, A.VIEW)
+  getStatisticsByParish(@Param('parishId', ParseUUIDPipe) parishId: string, @Scope() scope: AccessScope) {
+    return this.membersService.getStatisticsByParish(parishId, scope);
+  }
 
-    @Get('membership/:membershipNumber')
-    @ApiOperation({ summary: 'Get member by membership number' })
-    @ApiResponse({ status: 200, description: 'Member details' })
-    @ApiResponse({ status: 404, description: 'Member not found' })
-    findByMembershipNumber(@Param('membershipNumber') membershipNumber: string) {
-        return this.membersService.findByMembershipNumber(membershipNumber);
-    }
+  @Get('membership/:membershipNumber')
+  @RequirePermission(R.MEMBERS, A.VIEW)
+  findByMembershipNumber(@Param('membershipNumber') n: string, @Scope() scope: AccessScope) {
+    return this.membersService.findByMembershipNumber(n, scope);
+  }
 
-    @Get(':id')
-    @ApiOperation({ summary: 'Get a member by ID' })
-    @ApiResponse({ status: 200, description: 'Member details' })
-    @ApiResponse({ status: 404, description: 'Member not found' })
-    findOne(@Param('id') id: string, @CurrentUser() user?: any) {
-        return this.membersService.findOne(id, user);
-    }
+  @Get(':id')
+  @RequirePermission(R.MEMBERS, A.VIEW)
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.membersService.findOne(id, scope);
+  }
 
-    @Patch(':id')
-    @ApiOperation({ summary: 'Update a member' })
-    @ApiResponse({ status: 200, description: 'Member updated successfully' })
-    update(@Param('id') id: string, @Body() updateMemberDto: UpdateMemberDto, @CurrentUser() user?: any) {
-        return this.membersService.update(id, updateMemberDto, user);
-    }
+  @Patch(':id')
+  @RequirePermission(R.MEMBERS, A.UPDATE)
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateMemberDto, @Scope() scope: AccessScope) {
+    return this.membersService.update(id, dto, scope);
+  }
 
-    @Patch(':id/transfer')
-    @ApiOperation({ summary: 'Transfer member to another parish' })
-    @ApiResponse({ status: 200, description: 'Member transferred successfully' })
-    transferMember(
-        @Param('id') id: string,
-        @Body() body: { newParishId: string; newCommunityId?: string },
-        @CurrentUser() user?: any,
-    ) {
-        return this.membersService.transferMember(
-            id,
-            body.newParishId,
-            body.newCommunityId,
-            user,
-        );
-    }
+  @Patch(':id/transfer')
+  @RequirePermission(R.MEMBERS, A.UPDATE)
+  @ApiOperation({ summary: 'Transfer a member to another parish' })
+  transferMember(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TransferMemberDto, @Scope() scope: AccessScope) {
+    return this.membersService.transferMember(id, dto.newParishId, dto.newCommunityId, scope);
+  }
 
-    @Patch(':id/mark-deceased')
-    @ApiOperation({ summary: 'Mark member as deceased' })
-    @ApiResponse({ status: 200, description: 'Member marked as deceased' })
-    markAsDeceased(
-        @Param('id') id: string,
-        @Body() body: { deceasedDate: string },
-        @CurrentUser() user?: any,
-    ) {
-        return this.membersService.markAsDeceased(id, new Date(body.deceasedDate), user);
-    }
+  @Patch(':id/mark-deceased')
+  @RequirePermission(R.MEMBERS, A.UPDATE)
+  markAsDeceased(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MarkDeceasedDto, @Scope() scope: AccessScope) {
+    return this.membersService.markAsDeceased(id, new Date(dto.deceasedDate), scope);
+  }
 
-    @Delete(':id')
-    @ApiOperation({ summary: 'Delete a member' })
-    @ApiResponse({ status: 200, description: 'Member deleted successfully' })
-    remove(@Param('id') id: string, @CurrentUser() user?: any) {
-        return this.membersService.remove(id, user);
-    }
+  @Delete(':id')
+  @RequirePermission(R.MEMBERS, A.DELETE)
+  remove(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.membersService.remove(id, scope);
+  }
 }

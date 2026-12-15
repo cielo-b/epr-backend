@@ -1,111 +1,138 @@
 import {
-  Controller,
-  Get,
-  Post,
+  BadRequestException,
   Body,
-  Patch,
-  Param,
+  Controller,
   Delete,
-  UseGuards,
+  Get,
   HttpCode,
   HttpStatus,
-  UseInterceptors,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
   UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiConsumes, ApiBody } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { diskStorage } from 'multer';
-import { extname } from 'path';
 import * as path from 'path';
 import * as fs from 'fs';
+import * as crypto from 'crypto';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
+import { ChangePasswordDto, UpdateMeDto } from './dto/update-me.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { UserRole } from '../entities/user.entity';
+import { RequirePermission } from '../common/access/require-permission.decorator';
+import { Scope } from '../common/access/scope.decorator';
+import { AccessScope } from '../common/access/access-scope.service';
+import { User, UserRole } from '../entities/user.entity';
+import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
 
-// Helper for file upload
 const uploadDir = path.join(process.cwd(), 'uploads', 'avatars');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
+fs.mkdirSync(uploadDir, { recursive: true });
 
-const storage = diskStorage({
-  destination: uploadDir,
-  filename: (req, file, cb) => {
-    const randomName = Array(32).fill(null).map(() => (Math.round(Math.random() * 16)).toString(16)).join('');
-    return cb(null, `${randomName}${extname(file.originalname)}`);
-  }
+const IMAGE_TYPES: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+
+const avatarUpload = FileInterceptor('file', {
+  storage: diskStorage({
+    destination: uploadDir,
+    filename: (_req, file, cb) => cb(null, `${crypto.randomUUID()}${IMAGE_TYPES[file.mimetype]}`),
+  }),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) =>
+    IMAGE_TYPES[file.mimetype] ? cb(null, true) : cb(new BadRequestException('Only JPEG, PNG or WebP images'), false),
 });
 
 @ApiTags('users')
-@Controller('users')
-@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
+@Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) { }
+  constructor(private readonly usersService: UsersService) {}
 
-  @Post('profile-image')
-  @UseInterceptors(FileInterceptor('file', { storage }))
-  @ApiConsumes('multipart/form-data')
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        file: {
-          type: 'string',
-          format: 'binary',
-        },
-      },
-    },
-  })
-  @ApiOperation({ summary: 'Upload profile image' })
-  async uploadProfileImage(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: any) {
-    const url = `/uploads/avatars/${file.filename}`;
-    return this.usersService.updateAvatar(user.id, url);
+  // ------------------------------------------------ self-service (any logged-in user)
+
+  @Get('me')
+  @ApiOperation({ summary: 'My own account' })
+  me(@CurrentUser() user: User) {
+    return this.usersService.findOne(user.id);
   }
 
+  @Patch('me')
+  @ApiOperation({ summary: 'Update my name' })
+  updateMe(@CurrentUser() user: User, @Body() dto: UpdateMeDto) {
+    return this.usersService.updateMe(user.id, dto);
+  }
+
+  @Post('me/password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Change my password (needs the current password)' })
+  changePassword(@CurrentUser() user: User, @Body() dto: ChangePasswordDto) {
+    return this.usersService.changePassword(user.id, dto);
+  }
+
+  @Post('profile-image')
+  @UseInterceptors(avatarUpload)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @ApiOperation({ summary: 'Upload my profile image (JPEG/PNG/WebP, max 2 MB)' })
+  uploadProfileImage(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: User) {
+    if (!file) throw new BadRequestException('No image uploaded');
+    return this.usersService.updateAvatar(user.id, `/uploads/avatars/${file.filename}`);
+  }
+
+  @Get('directory')
+  @ApiOperation({ summary: 'Names of active users (for chat); no contact details' })
+  directory() {
+    return this.usersService.directory();
+  }
+
+  // ------------------------------------------------ administration
+
   @Post()
-  @Roles(UserRole.SUPERADMIN, UserRole.CHURCH_PRESIDENT, UserRole.CHURCH_SECRETARY)
-  @ApiOperation({ summary: 'Create a new user (Admins/Church Leaders only)' })
-  @ApiResponse({ status: 201, description: 'User created successfully' })
-  @ApiResponse({ status: 403, description: 'Forbidden - Only Admins/Church Leaders can create users' })
-  async create(@Body() createUserDto: CreateUserDto, @CurrentUser() user: any) {
-    return this.usersService.create(createUserDto, user.id);
+  @RequirePermission(R.USERS, A.CREATE)
+  @ApiOperation({ summary: 'Create a user in your part of the church' })
+  create(@Body() dto: CreateUserDto, @CurrentUser() user: User, @Scope() scope: AccessScope) {
+    return this.usersService.create(dto, user, scope);
   }
 
   @Get()
-  @ApiOperation({ summary: 'Get all users' })
-  findAll() {
-    return this.usersService.findAll();
+  @RequirePermission(R.USERS, A.VIEW)
+  @ApiOperation({ summary: 'Users in your part of the church' })
+  findAll(@Scope() scope: AccessScope) {
+    return this.usersService.findAll(scope);
   }
 
   @Get('role/:role')
-  @ApiOperation({ summary: 'Get users by role' })
-  getUsersByRole(@Param('role') role: UserRole) {
-    return this.usersService.getUsersByRole(role);
+  @RequirePermission(R.USERS, A.VIEW)
+  @ApiOperation({ summary: 'Users with a given role, in your part of the church' })
+  getUsersByRole(@Param('role') role: UserRole, @Scope() scope: AccessScope) {
+    return this.usersService.getUsersByRole(role, scope);
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Get user by ID' })
-  findOne(@Param('id') id: string) {
-    return this.usersService.findOne(id);
+  @RequirePermission(R.USERS, A.VIEW)
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.usersService.findOneScoped(id, scope);
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Update user' })
-  update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
-    return this.usersService.update(id, updateUserDto);
+  @RequirePermission(R.USERS, A.UPDATE)
+  @ApiOperation({ summary: 'Update a user (role changes limited to your own level and below)' })
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() user: User,
+    @Scope() scope: AccessScope,
+  ) {
+    return this.usersService.update(id, dto, user, scope);
   }
 
   @Delete(':id')
+  @RequirePermission(R.USERS, A.DELETE)
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete user' })
-  remove(@Param('id') id: string) {
-    return this.usersService.remove(id);
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User, @Scope() scope: AccessScope) {
+    return this.usersService.remove(id, user, scope);
   }
 }
-

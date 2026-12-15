@@ -1,77 +1,59 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards, Request } from '@nestjs/common';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PermissionsService } from './permissions.service';
-import { CreatePermissionDto, UpdatePermissionDto, BulkCreatePermissionsDto } from './dto/permission.dto';
-import { UserRole } from '../entities/user.entity';
+import { BulkCreatePermissionsDto, CreatePermissionDto, UpdatePermissionDto } from './dto/permission.dto';
+import { User, UserRole } from '../entities/user.entity';
+import { Roles } from '../common/decorators/roles.decorator';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
 
+/** Extra per-user grants. Only the system administrator can change them. */
+@ApiTags('Permissions')
+@ApiBearerAuth()
 @Controller('permissions')
-@UseGuards(JwtAuthGuard)
 export class PermissionsController {
-    constructor(private readonly permissionsService: PermissionsService) { }
+  constructor(private readonly permissionsService: PermissionsService) {}
 
-    @Get('user/:userId')
-    async getUserPermissions(@Param('userId') userId: string, @Request() req) {
-        // Only admins or the user themselves can view permissions
-        const requestingUser = req.user;
-        if (
-            requestingUser.id !== userId &&
-            ![UserRole.SUPERADMIN, UserRole.CHURCH_PRESIDENT, UserRole.CHURCH_SECRETARY].includes(requestingUser.role)
-        ) {
-            throw new Error('Unauthorized');
-        }
+  @Get('me')
+  @ApiOperation({ summary: 'What the logged-in user may do, by resource' })
+  me(@CurrentUser() user: User) {
+    return this.permissionsService.effective(user);
+  }
 
-        return this.permissionsService.getUserPermissions(userId);
-    }
+  @Get('user/:userId')
+  getUserPermissions(@Param('userId', ParseUUIDPipe) userId: string, @CurrentUser() user: User) {
+    if (user.id !== userId && user.role !== UserRole.SUPERADMIN) throw new ForbiddenException();
+    return this.permissionsService.getUserPermissions(userId);
+  }
 
-    @Post()
-    async create(@Body() createDto: CreatePermissionDto, @Request() req) {
-        // Only admins can create permissions
-        if (![UserRole.SUPERADMIN, UserRole.CHURCH_PRESIDENT, UserRole.CHURCH_SECRETARY].includes(req.user.role)) {
-            throw new Error('Unauthorized');
-        }
+  @Post()
+  @Roles(UserRole.SUPERADMIN)
+  create(@Body() dto: CreatePermissionDto, @CurrentUser() user: User) {
+    return this.permissionsService.create(dto, user.id);
+  }
 
-        return this.permissionsService.create(createDto, req.user.id);
-    }
+  @Post('bulk')
+  @Roles(UserRole.SUPERADMIN)
+  bulkCreate(@Body() dto: BulkCreatePermissionsDto, @CurrentUser() user: User) {
+    return this.permissionsService.bulkCreate(dto, user.id);
+  }
 
-    @Post('bulk')
-    async bulkCreate(@Body() bulkDto: BulkCreatePermissionsDto, @Request() req) {
-        // Only admins can create permissions
-        if (![UserRole.SUPERADMIN, UserRole.CHURCH_PRESIDENT, UserRole.CHURCH_SECRETARY].includes(req.user.role)) {
-            throw new Error('Unauthorized');
-        }
+  @Patch(':id')
+  @Roles(UserRole.SUPERADMIN)
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdatePermissionDto) {
+    return this.permissionsService.update(id, dto);
+  }
 
-        return this.permissionsService.bulkCreate(bulkDto, req.user.id);
-    }
+  @Delete(':id')
+  @Roles(UserRole.SUPERADMIN)
+  async delete(@Param('id', ParseUUIDPipe) id: string) {
+    await this.permissionsService.delete(id);
+    return { message: 'Permission deleted successfully' };
+  }
 
-    @Patch(':id')
-    async update(@Param('id') id: string, @Body() updateDto: UpdatePermissionDto, @Request() req) {
-        // Only admins can update permissions
-        if (![UserRole.SUPERADMIN, UserRole.CHURCH_PRESIDENT, UserRole.CHURCH_SECRETARY].includes(req.user.role)) {
-            throw new Error('Unauthorized');
-        }
-
-        return this.permissionsService.update(id, updateDto);
-    }
-
-    @Delete(':id')
-    async delete(@Param('id') id: string, @Request() req) {
-        // Only admins can delete permissions
-        if (![UserRole.SUPERADMIN, UserRole.CHURCH_PRESIDENT, UserRole.CHURCH_SECRETARY].includes(req.user.role)) {
-            throw new Error('Unauthorized');
-        }
-
-        await this.permissionsService.delete(id);
-        return { message: 'Permission deleted successfully' };
-    }
-
-    @Delete('user/:userId')
-    async deleteAllUserPermissions(@Param('userId') userId: string, @Request() req) {
-        // Only admins can delete all permissions
-        if (![UserRole.SUPERADMIN, UserRole.CHURCH_PRESIDENT, UserRole.CHURCH_SECRETARY].includes(req.user.role)) {
-            throw new Error('Unauthorized');
-        }
-
-        await this.permissionsService.deleteAllUserPermissions(userId);
-        return { message: 'All user permissions deleted successfully' };
-    }
+  @Delete('user/:userId')
+  @Roles(UserRole.SUPERADMIN)
+  async deleteAllUserPermissions(@Param('userId', ParseUUIDPipe) userId: string) {
+    await this.permissionsService.deleteAllUserPermissions(userId);
+    return { message: 'All user permissions deleted successfully' };
+  }
 }

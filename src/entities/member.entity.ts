@@ -116,7 +116,10 @@ export class Member {
     status: MemberStatus;
 
     @Column({ nullable: true })
-    transferredTo: string; // Parish ID if transferred
+    transferredTo: string; // Parish the member moved to (last transfer)
+
+    @Column({ nullable: true })
+    transferredFrom: string; // Parish the member came from (last transfer)
 
     @Column({ type: 'date', nullable: true })
     transferDate: Date;
@@ -129,6 +132,17 @@ export class Member {
 
     @Column({ nullable: true })
     photoUrl: string;
+
+    // Data protection (Law 058/2021): religious data is sensitive, so record consent.
+    @Column({ default: false })
+    consentGiven: boolean;
+
+    @Column({ type: 'date', nullable: true })
+    consentDate: Date;
+
+    // Parent/guardian who consented for a member under 16.
+    @Column({ nullable: true })
+    guardianName: string;
 
     @Column({ default: true })
     isActive: boolean;

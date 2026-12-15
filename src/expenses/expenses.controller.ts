@@ -1,136 +1,147 @@
 import {
-    Controller,
-    Get,
-    Post,
-    Body,
-    Patch,
-    Param,
-    Delete,
-    Query,
-    UseGuards,
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { UserRole } from '../entities/user.entity';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { ExpensesService } from './expenses.service';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { diskStorage } from 'multer';
+import { Response } from 'express';
+import * as crypto from 'crypto';
+import { ExpensesService, RECEIPT_DIR } from './expenses.service';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { UpdateExpenseDto } from './dto/update-expense.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PayExpenseDto, RejectExpenseDto } from './dto/expense-actions.dto';
 import { ExpenseCategory, ExpenseStatus } from '../entities/expense.entity';
+import { User } from '../entities/user.entity';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { RequirePermission } from '../common/access/require-permission.decorator';
+import { Scope } from '../common/access/scope.decorator';
+import { AccessScope } from '../common/access/access-scope.service';
+import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
+
+const RECEIPT_TYPES: Record<string, string> = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png' };
+
+const receiptUpload = FileInterceptor('file', {
+  storage: diskStorage({
+    destination: RECEIPT_DIR,
+    filename: (_req, file, cb) => cb(null, `${crypto.randomUUID()}${RECEIPT_TYPES[file.mimetype]}`),
+  }),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) =>
+    RECEIPT_TYPES[file.mimetype] ? cb(null, true) : cb(new BadRequestException('Receipts must be PDF, JPEG or PNG'), false),
+});
 
 @ApiTags('Expenses')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller('expenses')
 export class ExpensesController {
-    constructor(private readonly expensesService: ExpensesService) { }
+  constructor(private readonly expensesService: ExpensesService) {}
 
-    @Post()
-    @ApiOperation({ summary: 'Record a new expense' })
-    @ApiResponse({ status: 201, description: 'Expense recorded successfully' })
-    create(@Body() createExpenseDto: CreateExpenseDto, @CurrentUser() user: any) {
-        return this.expensesService.create(createExpenseDto, user);
-    }
+  @Post()
+  @RequirePermission(R.EXPENSES, A.CREATE)
+  @ApiOperation({ summary: 'Request an expense (starts as pending)' })
+  create(@Body() dto: CreateExpenseDto, @CurrentUser() user: User, @Scope() scope: AccessScope) {
+    return this.expensesService.create(dto, user, scope);
+  }
 
-    @Get()
-    @ApiOperation({ summary: 'Get all expenses' })
-    @ApiQuery({ name: 'parishId', required: false })
-    @ApiQuery({ name: 'presbyteryId', required: false })
-    @ApiQuery({ name: 'category', required: false, enum: ExpenseCategory })
-    @ApiQuery({ name: 'status', required: false, enum: ExpenseStatus })
-    @ApiQuery({ name: 'startDate', required: false })
-    @ApiQuery({ name: 'endDate', required: false })
-    @ApiResponse({ status: 200, description: 'List of expenses' })
-    findAll(
-        @Query('parishId') parishId?: string,
-        @Query('presbyteryId') presbyteryId?: string,
-        @Query('category') category?: ExpenseCategory,
-        @Query('status') status?: ExpenseStatus,
-        @Query('startDate') startDate?: string,
-        @Query('endDate') endDate?: string,
-        @CurrentUser() user?: any,
-    ) {
-        return this.expensesService.findAll({
-            parishId,
-            presbyteryId,
-            category,
-            status,
-            startDate,
-            endDate,
-        }, user);
-    }
+  @Get()
+  @RequirePermission(R.EXPENSES, A.VIEW)
+  findAll(
+    @Scope() scope: AccessScope,
+    @Query('parishId') parishId?: string,
+    @Query('presbyteryId') presbyteryId?: string,
+    @Query('category') category?: ExpenseCategory,
+    @Query('status') status?: ExpenseStatus,
+    @Query('fund') fund?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.expensesService.findAll(scope, { parishId, presbyteryId, category, status, fund, startDate, endDate, limit, offset });
+  }
 
-    @Get('generate-voucher')
-    @ApiOperation({ summary: 'Generate a new unique voucher number' })
-    @ApiResponse({ status: 200, description: 'New voucher number' })
-    async generateVoucher() {
-        const number = await this.expensesService.generateVoucherNumber();
-        return { voucherNumber: number };
-    }
+  @Get('generate-voucher')
+  @RequirePermission(R.EXPENSES, A.CREATE)
+  async generateVoucher() {
+    return { voucherNumber: await this.expensesService.generateVoucherNumber() };
+  }
 
-    @Get('statistics')
-    @ApiOperation({ summary: 'Get expense statistics' })
-    @ApiQuery({ name: 'parishId', required: false })
-    @ApiQuery({ name: 'presbyteryId', required: false })
-    @ApiQuery({ name: 'startDate', required: false })
-    @ApiQuery({ name: 'endDate', required: false })
-    @ApiResponse({ status: 200, description: 'Expense statistics' })
-    getStatistics(
-        @Query('parishId') parishId?: string,
-        @Query('presbyteryId') presbyteryId?: string,
-        @Query('startDate') startDate?: string,
-        @Query('endDate') endDate?: string,
-        @CurrentUser() user?: any,
-    ) {
-        return this.expensesService.getStatistics({
-            parishId,
-            presbyteryId,
-            startDate,
-            endDate,
-        }, user);
-    }
+  @Get('statistics')
+  @RequirePermission(R.EXPENSES, A.VIEW)
+  getStatistics(
+    @Scope() scope: AccessScope,
+    @Query('parishId') parishId?: string,
+    @Query('presbyteryId') presbyteryId?: string,
+    @Query('fund') fund?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.expensesService.getStatistics(scope, { parishId, presbyteryId, fund, startDate, endDate });
+  }
 
-    @Get(':id')
-    @ApiOperation({ summary: 'Get an expense by ID' })
-    @ApiResponse({ status: 200, description: 'Expense details' })
-    @ApiResponse({ status: 404, description: 'Not found' })
-    findOne(@Param('id') id: string, @CurrentUser() user?: any) {
-        return this.expensesService.findOne(id, user);
-    }
+  @Get(':id')
+  @RequirePermission(R.EXPENSES, A.VIEW)
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.expensesService.findOne(id, scope);
+  }
 
-    @Patch(':id')
-    @ApiOperation({ summary: 'Update an expense record' })
-    @ApiResponse({ status: 200, description: 'Updated successfully' })
-    update(@Param('id') id: string, @Body() updateExpenseDto: UpdateExpenseDto, @CurrentUser() user?: any) {
-        return this.expensesService.update(id, updateExpenseDto, user);
-    }
+  @Patch(':id')
+  @RequirePermission(R.EXPENSES, A.UPDATE)
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateExpenseDto, @Scope() scope: AccessScope) {
+    return this.expensesService.update(id, dto, scope);
+  }
 
-    @Patch(':id/approve')
-    @ApiOperation({ summary: 'Approve a pending expense' })
-    @ApiResponse({ status: 200, description: 'Approved successfully' })
-    approve(
-        @Param('id') id: string,
-        @Body() approvalData: { userId: string; userName: string },
-        @CurrentUser() user?: any,
-    ) {
-        return this.expensesService.approveExpense(id, approvalData, user);
-    }
+  @Patch(':id/approve')
+  @RequirePermission(R.EXPENSES, A.ASSIGN)
+  @ApiOperation({ summary: 'Approve a pending expense (not your own request)' })
+  approve(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User, @Scope() scope: AccessScope) {
+    return this.expensesService.approveExpense(id, user, scope);
+  }
 
-    @Patch(':id/pay')
-    @ApiOperation({ summary: 'Mark an approved expense as paid' })
-    @ApiResponse({ status: 200, description: 'Marked as paid' })
-    pay(
-        @Param('id') id: string,
-        @Body() paymentData: { userId: string; userName: string; method: string; reference?: string },
-        @CurrentUser() user?: any,
-    ) {
-        return this.expensesService.markAsPaid(id, paymentData, user);
-    }
+  @Patch(':id/reject')
+  @RequirePermission(R.EXPENSES, A.ASSIGN)
+  reject(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectExpenseDto, @CurrentUser() user: User, @Scope() scope: AccessScope) {
+    return this.expensesService.rejectExpense(id, dto.reason, user, scope);
+  }
 
-    @Delete(':id')
-    @ApiOperation({ summary: 'Delete an expense record' })
-    @ApiResponse({ status: 200, description: 'Deleted successfully' })
-    remove(@Param('id') id: string, @CurrentUser() user?: any) {
-        return this.expensesService.remove(id, user);
-    }
+  @Patch(':id/pay')
+  @RequirePermission(R.EXPENSES, A.UPDATE)
+  @ApiOperation({ summary: 'Record payment of an approved expense' })
+  pay(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PayExpenseDto, @CurrentUser() user: User, @Scope() scope: AccessScope) {
+    return this.expensesService.markAsPaid(id, dto, user, scope);
+  }
+
+  @Post(':id/receipt')
+  @RequirePermission(R.EXPENSES, A.UPLOAD)
+  @UseInterceptors(receiptUpload)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  attachReceipt(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: Express.Multer.File, @Scope() scope: AccessScope) {
+    if (!file) throw new BadRequestException('No file uploaded');
+    return this.expensesService.attachReceipt(id, file.filename, scope);
+  }
+
+  @Get(':id/receipt')
+  @RequirePermission(R.EXPENSES, A.VIEW)
+  async downloadReceipt(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope, @Res() res: Response) {
+    res.sendFile(await this.expensesService.receiptPath(id, scope));
+  }
+
+  @Delete(':id')
+  @RequirePermission(R.EXPENSES, A.DELETE)
+  remove(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.expensesService.remove(id, scope);
+  }
 }

@@ -7,8 +7,8 @@ export class SetPasswordDto {
     @IsNotEmpty()
     token: string;
 
-    @ApiProperty({ example: 'NewPassword123!', minLength: 6 })
+    @ApiProperty({ example: 'a-long-passphrase', minLength: 8 })
     @IsString()
-    @MinLength(6)
+    @MinLength(8)
     newPassword: string;
 }

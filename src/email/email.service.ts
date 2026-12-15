@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
+import { Lang, defaultLang } from '../common/i18n/lang';
+import { tri } from '../common/i18n/translate';
+import { CHURCH } from '../common/i18n/glossary';
+import { EMAIL } from '../common/i18n/texts';
 
 @Injectable()
 export class EmailService {
@@ -32,15 +36,15 @@ export class EmailService {
         });
     }
 
-    async sendEmail(to: string, subject: string, text: string, html?: string) {
+    async sendEmail(to: string, subject: string, text: string, html?: string, lang: Lang = defaultLang()) {
         if (!this.configService.get<string>('SMTP_HOST')) {
             this.logger.log(`[Mock Email] To: ${to}, Subject: ${subject}`);
             return;
         }
 
         const from = this.configService.get<string>('SMTP_FROM') || this.configService.get<string>('SMTP_USER');
-        const content = html || `<p>${text.replace(/\n/g, '<br>')}</p>`;
-        const brandedHtml = this.generateEmailTemplate(subject, content);
+        const content = html || `<p>${this.esc(text).replace(/\n/g, '<br>')}</p>`;
+        const brandedHtml = this.generateEmailTemplate(subject, content, lang);
 
         try {
             await this.transporter.sendMail({
@@ -56,85 +60,78 @@ export class EmailService {
         }
     }
 
-    async sendInvitation(email: string, token: string) {
-        const resetLink = `${this.configService.get('FRONTEND_URL')}/auth/set-password?token=${token}`;
-        const subject = 'Invitation to EPR System';
-        const content = `
-            <h2 style="color: #008751; margin-top: 0;">You have been invited to the EPR System</h2>
-            <p style="font-size: 16px; color: #374151;">An account has been created for you. Please click the button below to set your password and access the system.</p>
-            <div style="text-align: center; margin: 30px 0;">
-                <a href="${resetLink}" style="background-color: #008751; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px; display: inline-block;">Set Password</a>
-            </div>
-            <p style="font-size: 14px; color: #6b7280; margin-top: 20px;">If the button doesn't work, copy and paste this link into your browser:</p>
-            <p style="font-size: 12px; color: #4b5563; word-break: break-all;">${resetLink}</p>
-        `;
-        await this.sendEmail(email, subject, `Invitation to EPR System`, content);
+    /** Escapes user-provided text placed inside email HTML. */
+    private esc(v: string | undefined | null): string {
+        return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     }
 
-    async sendPasswordResetEmail(email: string, token: string, firstName: string) {
-        const resetLink = `${this.configService.get('FRONTEND_URL')}/auth/set-password?token=${token}`;
-        const subject = 'Password Reset Request';
-        const content = `
-            <h2 style="color: #008751; margin-top: 0;">Password Reset Request</h2>
-            <p style="font-size: 16px; color: #374151;">Hello ${firstName},</p>
-            <p style="font-size: 16px; color: #374151;">We received a request to reset your password for the EPR Church Management System. Click the button below to set a new password:</p>
-            <div style="text-align: center; margin: 30px 0;">
-                <a href="${resetLink}" style="background-color: #008751; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px; display: inline-block;">Reset Password</a>
-            </div>
-            <p style="font-size: 14px; color: #6b7280; margin-top: 20px;">If you did not request this, you can safely ignore this email.</p>
-            <p style="font-size: 12px; color: #4b5563; word-break: break-all;">${resetLink}</p>
-        `;
-        await this.sendEmail(email, subject, `Password Reset Request`, content);
+    private button(href: string, label: string): string {
+        return `<div style="text-align:center;margin:30px 0;"><a href="${href}" style="background:#008751;color:#fff;padding:14px 28px;text-decoration:none;border-radius:8px;font-weight:bold;display:inline-block;">${label}</a></div>`;
     }
 
-    async sendWelcomeEmail(user: any) {
-        const subject = 'Welcome to EPR Church Management System';
-        const content = `
-            <h2 style="color: #008751; margin-top: 0;">Welcome to the Ministry, ${user.firstName}!</h2>
-            <p style="font-size: 16px; color: #374151;">Your account as a <b>${user.role}</b> has been successfully provisioned on the central church administration portal.</p>
-            <div style="text-align: center; margin: 30px 0;">
-                <a href="${this.configService.get('FRONTEND_URL')}/login" style="background-color: #008751; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px; display: inline-block;">Access Your Portal</a>
-            </div>
-            <p style="font-size: 14px; color: #6b7280; margin-top: 20px;">Email: ${user.email}</p>
-        `;
-        await this.sendEmail(user.email, subject, `Welcome to EPR, ${user.firstName}!`, content);
+    private frontend(): string {
+        return (this.configService.get<string>('FRONTEND_URL') || 'http://localhost:4001').replace(/\/$/, '');
     }
 
-    private generateEmailTemplate(title: string, content: string): string {
+    async sendInvitation(email: string, token: string, lang: Lang = defaultLang(), firstName?: string) {
+        const link = `${this.frontend()}/auth/set-password?token=${encodeURIComponent(token)}`;
+        const t = EMAIL.invitation;
+        const content = `
+            <h2 style="color:#008751;margin-top:0;">${tri(t.heading, lang)}</h2>
+            ${firstName ? `<p style="font-size:16px;color:#374151;">${tri(EMAIL.hello, lang).replace('{name}', this.esc(firstName))}</p>` : ''}
+            <p style="font-size:16px;color:#374151;">${tri(t.body, lang)}</p>
+            ${this.button(link, tri(t.button, lang))}
+            <p style="font-size:14px;color:#6b7280;margin-top:20px;">${tri(t.expiry, lang)}</p>
+            <p style="font-size:14px;color:#6b7280;">${tri(EMAIL.linkFallback, lang)}</p>
+            <p style="font-size:12px;color:#4b5563;word-break:break-all;">${link}</p>`;
+        await this.sendEmail(email, tri(t.subject, lang), `${tri(t.body, lang)}\n\n${link}`, content, lang);
+    }
+
+    async sendPasswordResetEmail(email: string, token: string, firstName: string, lang: Lang = defaultLang()) {
+        const link = `${this.frontend()}/auth/set-password?token=${encodeURIComponent(token)}`;
+        const t = EMAIL.reset;
+        const content = `
+            <h2 style="color:#008751;margin-top:0;">${tri(t.heading, lang)}</h2>
+            <p style="font-size:16px;color:#374151;">${tri(EMAIL.hello, lang).replace('{name}', this.esc(firstName))}</p>
+            <p style="font-size:16px;color:#374151;">${tri(t.body, lang)}</p>
+            ${this.button(link, tri(t.button, lang))}
+            <p style="font-size:14px;color:#6b7280;margin-top:20px;">${tri(t.ignore, lang)}</p>
+            <p style="font-size:14px;color:#6b7280;">${tri(EMAIL.linkFallback, lang)}</p>
+            <p style="font-size:12px;color:#4b5563;word-break:break-all;">${link}</p>`;
+        await this.sendEmail(email, tri(t.subject, lang), `${tri(t.body, lang)}\n\n${link}`, content, lang);
+    }
+
+    async sendNotificationEmail(email: string, title: string, message: string, lang: Lang = defaultLang()) {
+        const content = `
+            <h2 style="color:#008751;margin-top:0;">${this.esc(title)}</h2>
+            <p style="font-size:16px;color:#374151;">${this.esc(message).replace(/\n/g, '<br>')}</p>
+            ${this.button(`${this.frontend()}/epr-dashboard`, tri(EMAIL.openSystem, lang))}`;
+        await this.sendEmail(email, title, message, content, lang);
+    }
+
+    private generateEmailTemplate(title: string, content: string, lang: Lang): string {
         const year = new Date().getFullYear();
-        return `
-<!DOCTYPE html>
-<html>
+        const f = EMAIL.footer;
+        return `<!DOCTYPE html>
+<html lang="${lang}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${title}</title>
-    <style>
-        body { font-family: 'Inter', sans-serif; line-height: 1.6; margin: 0; padding: 0; background-color: #f8fafc; color: #1e293b; }
-        .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); margin-top: 40px; margin-bottom: 40px; border: 1px solid #e2e8f0; }
-        .header { background: linear-gradient(135deg, #008751 0%, #005f39 100%); padding: 40px; text-align: center; }
-        .header h1 { color: #ffffff; margin: 0; font-size: 20px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
-        .content { padding: 40px; }
-        .footer { background-color: #f1f5f9; padding: 25px; text-align: center; font-size: 11px; color: #64748b; border-top: 1px solid #e2e8f0; }
-        .copyright { font-weight: bold; color: #475569; }
-    </style>
+    <title>${this.esc(title)}</title>
 </head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>Eglise Presbyterienne au Rwanda</h1>
+<body style="font-family:Arial,sans-serif;line-height:1.6;margin:0;padding:0;background:#f8fafc;color:#1e293b;">
+    <div style="max-width:600px;margin:40px auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
+        <div style="background:#008751;padding:32px;text-align:center;">
+            <h1 style="color:#fff;margin:0;font-size:20px;">${tri(CHURCH.church, lang)}</h1>
         </div>
-        <div class="content">
-            ${content}
-        </div>
-        <div class="footer">
-            <p class="copyright">&copy; ${year} Eglise Presbyterienne au Rwanda (EPR)</p>
-            <p>Adminstrative Headquarters: Kigali, Rwanda</p>
-            <p>This is a secure automated notification from the EPR MIS Central Server.</p>
+        <div style="padding:40px;">${content}</div>
+        <div style="background:#f1f5f9;padding:25px;text-align:center;font-size:11px;color:#64748b;border-top:1px solid #e2e8f0;">
+            <p style="font-weight:bold;color:#475569;">&copy; ${year} ${tri(CHURCH.church, lang)} (EPR)</p>
+            <p>${tri(f.address, lang)}</p>
+            <p>${tri(f.automated, lang)}</p>
         </div>
     </div>
 </body>
-</html>
-        `;
+</html>`;
     }
 }

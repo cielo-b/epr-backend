@@ -12,6 +12,10 @@ export class Notification {
     @Column()
     message: string;
 
+    // Title and message in en/fr/rw, so the app can show them in the reader's current language.
+    @Column({ type: 'jsonb', nullable: true })
+    translations: { title: Record<string, string>; message: Record<string, string> } | null;
+
     @Column()
     type: string; // 'INFO', 'SUCCESS', 'WARNING', 'ERROR'
 

@@ -41,6 +41,15 @@ export class Expense {
     @Column({ unique: true })
     voucherNumber: string;
 
+    @Column({ default: 'general' })
+    fund: string;
+
+    @Column({ length: 3, default: 'RWF' })
+    currency: string;
+
+    @Column({ type: 'text', nullable: true })
+    rejectionReason: string;
+
     @Column({ type: 'enum', enum: ExpenseCategory })
     category: ExpenseCategory;
 

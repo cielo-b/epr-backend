@@ -1,105 +1,86 @@
-import { IsString, IsOptional, IsEnum, IsDateString, IsArray } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsDateString, IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { SacramentType } from '../../entities/sacrament.entity';
 
-export enum SacramentType {
-    BAPTISM = 'BAPTISM',
-    CONFIRMATION = 'CONFIRMATION',
-    MARRIAGE = 'MARRIAGE',
-    HOLY_COMMUNION = 'HOLY_COMMUNION',
-}
+export { SacramentType };
 
+/** Field names match the Sacrament entity (the register). */
 export class CreateSacramentDto {
-    @ApiProperty({ enum: SacramentType, description: 'Sacrament type' })
-    @IsEnum(SacramentType)
-    type: SacramentType;
+  @ApiProperty({ enum: SacramentType })
+  @IsEnum(SacramentType)
+  type: SacramentType;
 
-    @ApiProperty({ description: 'Date of sacrament' })
-    @IsDateString()
-    date: Date;
+  @ApiProperty({ description: 'Date of the service' })
+  @IsDateString()
+  date: string;
 
-    @ApiProperty({ description: 'Member ID (recipient)' })
-    @IsString()
-    memberId: string;
+  @ApiPropertyOptional({ description: 'Defaults to the member’s parish, or your own' })
+  @IsOptional()
+  @IsUUID()
+  parishId?: string;
 
-    @ApiPropertyOptional({ description: 'Member name' })
-    @IsOptional()
-    @IsString()
-    memberName?: string;
+  @ApiPropertyOptional({ description: 'Registered member; leave empty for non-members' })
+  @IsOptional()
+  @IsUUID()
+  memberId?: string;
 
-    @ApiProperty({ description: 'Parish ID where sacrament was performed' })
-    @IsString()
-    parishId: string;
+  @ApiPropertyOptional({ description: 'Required when memberId is not given' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  memberName?: string;
 
-    @ApiPropertyOptional({ description: 'Location/Church name' })
-    @IsOptional()
-    @IsString()
-    location?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  memberDateOfBirth?: string;
 
-    @ApiPropertyOptional({ description: 'Officiating clergy ID' })
-    @IsOptional()
-    @IsString()
-    officiantId?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  location?: string;
 
-    @ApiPropertyOptional({ description: 'Officiating clergy name' })
-    @IsOptional()
-    @IsString()
-    officiantName?: string;
+  @ApiPropertyOptional({ description: 'Officiating clergy (fills clergyName and clergyRank)' })
+  @IsOptional()
+  @IsUUID()
+  clergyId?: string;
 
-    @ApiPropertyOptional({ description: 'Certificate number' })
-    @IsOptional()
-    @IsString()
-    certificateNumber?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  clergyName?: string;
 
-    // Baptism specific fields
-    @ApiPropertyOptional({ description: 'Baptism: Father name' })
-    @IsOptional()
-    @IsString()
-    fatherName?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  clergyRank?: string;
 
-    @ApiPropertyOptional({ description: 'Baptism: Mother name' })
-    @IsOptional()
-    @IsString()
-    motherName?: string;
+  @ApiPropertyOptional({ description: 'Generated if omitted' })
+  @IsOptional()
+  @IsString()
+  certificateNumber?: string;
 
-    @ApiPropertyOptional({ description: 'Baptism: Godparents', type: 'array' })
-    @IsOptional()
-    @IsArray()
-    godparents?: string[];
+  // Baptism
+  @ApiPropertyOptional() @IsOptional() @IsString() fatherName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() motherName?: string;
+  @ApiPropertyOptional({ description: 'Comma-separated' }) @IsOptional() @IsString() godparentNames?: string;
 
-    // Confirmation specific fields
-    @ApiPropertyOptional({ description: 'Confirmation: Sponsor name' })
-    @IsOptional()
-    @IsString()
-    sponsorName?: string;
+  // Confirmation
+  @ApiPropertyOptional() @IsOptional() @IsString() sponsorName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() confirmationName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsDateString() baptismDate?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() baptismParish?: string;
 
-    @ApiPropertyOptional({ description: 'Confirmation: Confirmation name' })
-    @IsOptional()
-    @IsString()
-    confirmationName?: string;
+  // Marriage
+  @ApiPropertyOptional() @IsOptional() @IsUUID() spouseId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() spouseName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsDateString() spouseDateOfBirth?: string;
+  @ApiPropertyOptional({ description: 'Comma-separated' }) @IsOptional() @IsString() witnessNames?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() civilMarriageNumber?: string;
 
-    // Marriage specific fields
-    @ApiPropertyOptional({ description: 'Marriage: Spouse ID' })
-    @IsOptional()
-    @IsString()
-    spouseId?: string;
+  // Funeral
+  @ApiPropertyOptional() @IsOptional() @IsDateString() deathDate?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() burialPlace?: string;
 
-    @ApiPropertyOptional({ description: 'Marriage: Spouse name' })
-    @IsOptional()
-    @IsString()
-    spouseName?: string;
-
-    @ApiPropertyOptional({ description: 'Marriage: Witnesses', type: 'array' })
-    @IsOptional()
-    @IsArray()
-    witnesses?: string[];
-
-    @ApiPropertyOptional({ description: 'Marriage: Marriage certificate number' })
-    @IsOptional()
-    @IsString()
-    marriageCertificateNumber?: string;
-
-    @ApiPropertyOptional({ description: 'Notes' })
-    @IsOptional()
-    @IsString()
-    notes?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() notes?: string;
 }
