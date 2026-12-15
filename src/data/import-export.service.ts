@@ -47,7 +47,7 @@ const MAX_ROWS = 5000;
 export const TEMPLATES: Record<ImportModule, string[]> = {
   members: ['firstName*', 'lastName*', 'middleName', 'gender*', 'dateOfBirth*', 'membershipDate*', 'phone', 'email', 'nationalId',
     'parishId', 'communityId', 'maritalStatus', 'address', 'sector', 'cell', 'village', 'occupation', 'baptismDate', 'consentGiven', 'guardianName'],
-  clergy: ['clergyNumber*', 'firstName*', 'lastName*', 'rank*', 'dateOfBirth*', 'ordinationDate*', 'phone*', 'email*', 'parishId', 'presbyteryId', 'nationalId'],
+  clergy: ['clergyNumber', 'firstName*', 'lastName*', 'rank*', 'dateOfBirth*', 'ordinationDate*', 'phone*', 'email*', 'parishId', 'presbyteryId', 'nationalId'],
   expenses: ['category*', 'description*', 'amount*', 'date*', 'parishId', 'presbyteryId', 'payeeName', 'payeePhone', 'fund', 'notes'],
   presbyteries: ['name*', 'description', 'location', 'region', 'leaderName', 'leaderPhone', 'leaderEmail', 'officeAddress', 'officePhone', 'officeEmail'],
   parishes: ['name*', 'presbyteryId*', 'code', 'description', 'location', 'district', 'sector', 'pastorName', 'pastorEmail', 'pastorPhone',
@@ -232,16 +232,18 @@ export class ImportExportService {
 
   /** Records the caller may see, flattened to the export columns. */
   async exportRows(module: ExportModule, scope: AccessScope, filters: Record<string, string | undefined>, lang: Lang) {
-    const all = { ...filters, limit: '2000' };
-    let data: any[];
+    // Exports take every matching record (up to the list limit), never one page.
+    const all = { ...filters, page: undefined, limit: '2000' };
+    const rowsOf = (r: unknown): any[] => (Array.isArray(r) ? r : (r as { items: any[] }).items);
+    let data: any[] = [];
     switch (module) {
-      case 'members': data = await this.members.findAll(scope, all as any); break;
-      case 'clergy': data = await this.clergy.findAll(scope, all as any); break;
-      case 'expenses': data = await this.expenses.findAll(scope, all as any); break;
-      case 'contributions': data = await this.contributions.findAll(scope, all as any); break;
-      case 'sacraments': data = await this.sacraments.findAll(scope, all as any); break;
-      case 'presbyteries': data = await this.presbyteries.findAll(scope); break;
-      case 'parishes': data = await this.parishes.findAll(scope, filters.presbyteryId); break;
+      case 'members': data = rowsOf(await this.members.findAll(scope, all as any)); break;
+      case 'clergy': data = rowsOf(await this.clergy.findAll(scope, all as any)); break;
+      case 'expenses': data = rowsOf(await this.expenses.findAll(scope, all as any)); break;
+      case 'contributions': data = rowsOf(await this.contributions.findAll(scope, all as any)); break;
+      case 'sacraments': data = rowsOf(await this.sacraments.findAll(scope, all as any)); break;
+      case 'presbyteries': data = rowsOf(await this.presbyteries.findAll(scope, { limit: '2000' })); break;
+      case 'parishes': data = rowsOf(await this.parishes.findAll(scope, filters.presbyteryId, { limit: '2000' })); break;
     }
     const cols = EXPORT_COLUMNS[module];
     const enumOf = (c: string) => ENUMS[MODULE_ENUM[module]?.[c] ?? COLUMN_ENUM[c]];

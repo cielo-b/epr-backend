@@ -7,6 +7,7 @@ import { RequirePermission } from '../common/access/require-permission.decorator
 import { Scope } from '../common/access/scope.decorator';
 import { AccessScope } from '../common/access/access-scope.service';
 import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
+import { ApiList, List, ListQuery } from '../common/dto/paging';
 
 @ApiTags('Parishes')
 @ApiBearerAuth()
@@ -21,10 +22,11 @@ export class ParishesController {
   }
 
   @Get()
+  @ApiList()
   @RequirePermission(R.PARISHES, A.VIEW)
   @ApiQuery({ name: 'presbyteryId', required: false })
-  findAll(@Scope() scope: AccessScope, @Query('presbyteryId') presbyteryId?: string) {
-    return this.parishesService.findAll(scope, presbyteryId);
+  findAll(@Scope() scope: AccessScope, @List() list: ListQuery, @Query('presbyteryId') presbyteryId?: string) {
+    return this.parishesService.findAll(scope, presbyteryId, list);
   }
 
   @Get('search')

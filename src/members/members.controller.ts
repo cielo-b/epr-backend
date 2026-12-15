@@ -9,6 +9,7 @@ import { RequirePermission } from '../common/access/require-permission.decorator
 import { Scope } from '../common/access/scope.decorator';
 import { AccessScope } from '../common/access/access-scope.service';
 import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
+import { ApiList, List, ListQuery } from '../common/dto/paging';
 
 @ApiTags('Members')
 @ApiBearerAuth()
@@ -24,21 +25,20 @@ export class MembersController {
   }
 
   @Get()
+  @ApiList()
   @RequirePermission(R.MEMBERS, A.VIEW)
   @ApiQuery({ name: 'parishId', required: false })
   @ApiQuery({ name: 'communityId', required: false })
   @ApiQuery({ name: 'status', required: false, enum: MemberStatus })
-  @ApiQuery({ name: 'limit', required: false })
-  @ApiQuery({ name: 'offset', required: false })
   findAll(
     @Scope() scope: AccessScope,
+    @List() list: ListQuery,
+    @Query('presbyteryId') presbyteryId?: string,
     @Query('parishId') parishId?: string,
     @Query('communityId') communityId?: string,
     @Query('status') status?: MemberStatus,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
   ) {
-    return this.membersService.findAll(scope, { parishId, communityId, status, limit, offset });
+    return this.membersService.findAll(scope, { presbyteryId, parishId, communityId, status, ...list });
   }
 
   @Get('search')

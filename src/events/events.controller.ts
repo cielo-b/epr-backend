@@ -9,6 +9,7 @@ import { RequirePermission } from '../common/access/require-permission.decorator
 import { Scope } from '../common/access/scope.decorator';
 import { AccessScope } from '../common/access/access-scope.service';
 import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
+import { ApiList, List, ListQuery } from '../common/dto/paging';
 
 const date = (v?: string) => (v ? new Date(v) : undefined);
 
@@ -25,9 +26,11 @@ export class EventsController {
   }
 
   @Get()
+  @ApiList()
   @RequirePermission(R.EVENTS, A.VIEW)
   findAll(
     @Scope() scope: AccessScope,
+    @List() list: ListQuery,
     @Query('type') type?: string,
     @Query('status') status?: string,
     @Query('parishId') parishId?: string,
@@ -35,12 +38,9 @@ export class EventsController {
     @Query('communityId') communityId?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
   ) {
     return this.eventsService.findAll(scope, {
-      type, status, parishId, presbyteryId, communityId, startDate: date(startDate), endDate: date(endDate), limit, offset,
-    });
+      type, status, parishId, presbyteryId, communityId, startDate: date(startDate), endDate: date(endDate), ...list });
   }
 
   @Get('upcoming')

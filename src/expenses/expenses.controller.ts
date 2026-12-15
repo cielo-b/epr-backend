@@ -29,6 +29,7 @@ import { RequirePermission } from '../common/access/require-permission.decorator
 import { Scope } from '../common/access/scope.decorator';
 import { AccessScope } from '../common/access/access-scope.service';
 import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
+import { ApiList, List, ListQuery } from '../common/dto/paging';
 
 const RECEIPT_TYPES: Record<string, string> = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png' };
 
@@ -56,9 +57,11 @@ export class ExpensesController {
   }
 
   @Get()
+  @ApiList()
   @RequirePermission(R.EXPENSES, A.VIEW)
   findAll(
     @Scope() scope: AccessScope,
+    @List() list: ListQuery,
     @Query('parishId') parishId?: string,
     @Query('presbyteryId') presbyteryId?: string,
     @Query('category') category?: ExpenseCategory,
@@ -66,10 +69,8 @@ export class ExpensesController {
     @Query('fund') fund?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
   ) {
-    return this.expensesService.findAll(scope, { parishId, presbyteryId, category, status, fund, startDate, endDate, limit, offset });
+    return this.expensesService.findAll(scope, { parishId, presbyteryId, category, status, fund, startDate, endDate, ...list });
   }
 
   @Get('generate-voucher')

@@ -1,3 +1,4 @@
+import { nextCode } from '../common/codes';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
@@ -7,7 +8,7 @@ import { UpdateClergyDto } from './dto/update-clergy.dto';
 import { TransferClergyDto } from './dto/transfer-clergy.dto';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
 import { AccessLevel } from '../common/access/access-policy';
-import { paging } from '../common/dto/paging';
+import { ListQuery, list, search } from '../common/dto/paging';
 
 const DATE_FIELDS = ['dateOfBirth', 'ordinationDate', 'graduationDate', 'assignmentDate', 'retirementDate'] as const;
 
@@ -49,23 +50,29 @@ export class ClergyService {
 
   async create(dto: CreateClergyDto, scope: AccessScope): Promise<Clergy> {
     const placement = await this.checkPlacement(scope, dto.parishId, dto.presbyteryId);
-    if (await this.clergyRepository.findOne({ where: { clergyNumber: dto.clergyNumber } })) {
+    if (dto.clergyNumber && (await this.clergyRepository.findOne({ where: { clergyNumber: dto.clergyNumber } }))) {
       throw new ConflictException('Clergy number already exists');
     }
+    // EPR-CL-<year of ordination or of registration>-001
+    dto.clergyNumber ||= await nextCode(
+      this.clergyRepository,
+      'clergyNumber',
+      `EPR-CL-${(dto.ordinationDate ? new Date(dto.ordinationDate) : new Date()).getFullYear()}-`,
+    );
     return this.clergyRepository.save(this.clergyRepository.create({ ...this.toDates(dto), ...placement }) as unknown as Clergy);
   }
 
   async findAll(
     scope: AccessScope,
-    filters: { parishId?: string; presbyteryId?: string; rank?: ClergyRank; status?: ClergyStatus; limit?: string; offset?: string } = {},
-  ): Promise<Clergy[]> {
+    filters: { parishId?: string; presbyteryId?: string; rank?: ClergyRank; status?: ClergyStatus } & ListQuery = {},
+  ) {
     const qb = this.query(scope).orderBy('clergy.lastName', 'ASC').addOrderBy('clergy.firstName', 'ASC');
     if (filters.parishId) qb.andWhere('clergy.parishId = :parishId', { parishId: filters.parishId });
     if (filters.presbyteryId) qb.andWhere('clergy.presbyteryId = :presbyteryId', { presbyteryId: filters.presbyteryId });
     if (filters.rank) qb.andWhere('clergy.rank = :rank', { rank: filters.rank });
     if (filters.status) qb.andWhere('clergy.status = :status', { status: filters.status });
-    const { take, skip } = paging(filters.limit, filters.offset);
-    return qb.take(take).skip(skip).getMany();
+    search(qb, filters.q, ["clergy.firstName || ' ' || clergy.lastName", 'clergy.lastName', 'clergy.clergyNumber', 'clergy.email', 'clergy.phone']);
+    return list(qb, filters);
   }
 
   async findOne(id: string, scope: AccessScope): Promise<Clergy> {
@@ -82,11 +89,6 @@ export class ClergyService {
 
   async update(id: string, dto: UpdateClergyDto, scope: AccessScope): Promise<Clergy> {
     const clergy = await this.findOne(id, scope);
-    if (dto.clergyNumber && dto.clergyNumber !== clergy.clergyNumber) {
-      if (await this.clergyRepository.findOne({ where: { clergyNumber: dto.clergyNumber } })) {
-        throw new ConflictException('Clergy number already exists');
-      }
-    }
     const data = this.toDates(dto);
     if (dto.parishId !== undefined || dto.presbyteryId !== undefined) {
       Object.assign(data, await this.checkPlacement(scope, dto.parishId ?? clergy.parishId, dto.presbyteryId ?? clergy.presbyteryId));

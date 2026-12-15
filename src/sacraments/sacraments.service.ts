@@ -7,7 +7,7 @@ import { Clergy } from '../entities/clergy.entity';
 import { CreateSacramentDto } from './dto/create-sacrament.dto';
 import { UpdateSacramentDto } from './dto/update-sacrament.dto';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
-import { paging } from '../common/dto/paging';
+import { ListQuery, list, search } from '../common/dto/paging';
 import { CertificateLang, renderCertificate } from './certificate';
 
 /** Member fields that mirror a sacrament, kept in sync when it is recorded. */
@@ -98,8 +98,8 @@ export class SacramentsService {
 
   async findAll(
     scope: AccessScope,
-    filters: { type?: string; parishId?: string; presbyteryId?: string; memberId?: string; startDate?: Date; endDate?: Date; limit?: string; offset?: string } = {},
-  ): Promise<Sacrament[]> {
+    filters: { type?: string; parishId?: string; presbyteryId?: string; memberId?: string; startDate?: Date; endDate?: Date } & ListQuery = {},
+  ) {
     const qb = this.query(scope).orderBy('sacrament.date', 'DESC');
     if (filters.type) qb.andWhere('sacrament.type = :type', { type: filters.type.toLowerCase() });
     if (filters.parishId) qb.andWhere('sacrament.parishId = :parishId', { parishId: filters.parishId });
@@ -107,8 +107,8 @@ export class SacramentsService {
     if (filters.memberId) qb.andWhere('sacrament.memberId = :memberId', { memberId: filters.memberId });
     if (filters.startDate) qb.andWhere('sacrament.date >= :startDate', { startDate: filters.startDate });
     if (filters.endDate) qb.andWhere('sacrament.date <= :endDate', { endDate: filters.endDate });
-    const { take, skip } = paging(filters.limit, filters.offset);
-    return qb.take(take).skip(skip).getMany();
+    search(qb, filters.q, ['sacrament.memberName', 'sacrament.certificateNumber', 'sacrament.spouseName', 'sacrament.clergyName', 'sacrament.location']);
+    return list(qb, filters);
   }
 
   async findOne(id: string, scope: AccessScope): Promise<Sacrament> {
@@ -125,11 +125,6 @@ export class SacramentsService {
 
   async update(id: string, dto: UpdateSacramentDto, scope: AccessScope): Promise<Sacrament> {
     const existing = await this.findOne(id, scope);
-    if (dto.certificateNumber && dto.certificateNumber !== existing.certificateNumber) {
-      if (await this.sacramentRepository.findOne({ where: { certificateNumber: dto.certificateNumber } })) {
-        throw new BadRequestException('Certificate number already exists');
-      }
-    }
     const data = await this.resolve(dto, scope, existing);
     await this.sacramentRepository.update(id, data);
     const full = await this.findOne(id, { all: true } as AccessScope);

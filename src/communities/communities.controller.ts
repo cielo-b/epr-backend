@@ -7,6 +7,7 @@ import { RequirePermission } from '../common/access/require-permission.decorator
 import { Scope } from '../common/access/scope.decorator';
 import { AccessScope } from '../common/access/access-scope.service';
 import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
+import { ApiList, List, ListQuery } from '../common/dto/paging';
 
 @ApiTags('Communities')
 @ApiBearerAuth()
@@ -21,15 +22,16 @@ export class CommunitiesController {
   }
 
   @Get()
+  @ApiList()
   @RequirePermission(R.COMMUNITIES, A.VIEW)
   @ApiQuery({ name: 'parishId', required: false })
   @ApiQuery({ name: 'presbyteryId', required: false })
   findAll(
-    @Scope() scope: AccessScope,
+    @Scope() scope: AccessScope, @List() list: ListQuery,
     @Query('parishId') parishId?: string,
     @Query('presbyteryId') presbyteryId?: string,
   ) {
-    return this.communitiesService.findAll(scope, { parishId, presbyteryId });
+    return this.communitiesService.findAll(scope, { parishId, presbyteryId }, list);
   }
 
   @Get('search')

@@ -8,6 +8,7 @@ import { Member, MemberStatus } from '../entities/member.entity';
 import { CreatePresbyteryDto } from './dto/create-presbytery.dto';
 import { UpdatePresbyteryDto } from './dto/update-presbytery.dto';
 import { AccessScope } from '../common/access/access-scope.service';
+import { ListQuery, countBy, list, mapRows, search } from '../common/dto/paging';
 
 @Injectable()
 export class PresbyteriesService {
@@ -29,12 +30,25 @@ export class PresbyteriesService {
     return this.presbyteryRepository.save(this.presbyteryRepository.create(dto));
   }
 
-  async findAll(scope: AccessScope): Promise<Presbytery[]> {
-    if (!scope.all && !scope.presbyteryId) return [];
-    return this.presbyteryRepository.find({
-      where: scope.all ? {} : { id: scope.presbyteryId },
-      relations: ['parishes'],
-      order: { name: 'ASC' },
+  async findAll(scope: AccessScope, q: ListQuery = {}) {
+    if (!scope.all && !scope.presbyteryId) return list(this.presbyteryRepository.createQueryBuilder('p').where('1 = 0'), q);
+    const qb = this.presbyteryRepository
+      .createQueryBuilder('p')
+      .leftJoinAndSelect('p.parishes', 'parishes')
+      .orderBy('p.name', 'ASC');
+    if (!scope.all) qb.andWhere('p.id = :id', { id: scope.presbyteryId });
+    search(qb, q.q, ['p.name', 'p.location', 'p.region', 'p.leaderName']);
+    // Live totals for the rows returned (the stored columns are not kept up to date).
+    return mapRows(await list(qb, q), async (rows) => {
+      const parishIds = rows.flatMap((p) => (p.parishes ?? []).map((x) => x.id));
+      const members = await countBy(this.memberRepository, 'parishId', parishIds, { sql: 'x.status = :st', params: { st: 'active' } });
+      const communities = await countBy(this.communityRepository, 'parishId', parishIds);
+      for (const p of rows) {
+        const ids = (p.parishes ?? []).map((x) => x.id);
+        p.totalParishes = ids.length;
+        p.totalMembers = ids.reduce((n, id) => n + (members[id] ?? 0), 0);
+        p.totalCommunities = ids.reduce((n, id) => n + (communities[id] ?? 0), 0);
+      }
     });
   }
 

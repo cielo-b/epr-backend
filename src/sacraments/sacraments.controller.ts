@@ -10,6 +10,7 @@ import { Scope } from '../common/access/scope.decorator';
 import { AccessScope } from '../common/access/access-scope.service';
 import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
 import { CertificateLang } from './certificate';
+import { ApiList, List, ListQuery } from '../common/dto/paging';
 
 const date = (v?: string) => (v ? new Date(v) : undefined);
 
@@ -27,21 +28,20 @@ export class SacramentsController {
   }
 
   @Get()
+  @ApiList()
   @RequirePermission(R.SACRAMENTS, A.VIEW)
   findAll(
     @Scope() scope: AccessScope,
+    @List() list: ListQuery,
     @Query('type') type?: string,
     @Query('parishId') parishId?: string,
     @Query('presbyteryId') presbyteryId?: string,
     @Query('memberId') memberId?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
   ) {
     return this.sacramentsService.findAll(scope, {
-      type, parishId, presbyteryId, memberId, startDate: date(startDate), endDate: date(endDate), limit, offset,
-    });
+      type, parishId, presbyteryId, memberId, startDate: date(startDate), endDate: date(endDate), ...list });
   }
 
   @Get('statistics')

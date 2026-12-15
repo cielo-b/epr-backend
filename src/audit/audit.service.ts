@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { AuditLog } from '../entities/audit-log.entity';
 import { AccessScope } from '../common/access/access-scope.service';
 import { AccessLevel } from '../common/access/access-policy';
-import { paging } from '../common/dto/paging';
+import { ListQuery, list, search } from '../common/dto/paging';
 
 const NONE = '00000000-0000-0000-0000-000000000000';
 const SECRET = /pass(word)?|token|secret|key|otp|pin|authorization/i;
@@ -59,7 +59,7 @@ export class AuditService {
 
   async findAll(
     scope: AccessScope,
-    f: { module?: string; action?: string; actorId?: string; recordId?: string; startDate?: string; endDate?: string; limit?: string; offset?: string } = {},
+    f: { module?: string; action?: string; actorId?: string; recordId?: string; startDate?: string; endDate?: string } & ListQuery = {},
   ) {
     const qb = this.auditRepository
       .createQueryBuilder('log')
@@ -79,7 +79,7 @@ export class AuditService {
     if (f.recordId) qb.andWhere('log.recordId = :recordId', { recordId: f.recordId });
     if (f.startDate) qb.andWhere('log.timestamp >= :startDate', { startDate: f.startDate });
     if (f.endDate) qb.andWhere('log.timestamp <= :endDate', { endDate: f.endDate });
-    const { take, skip } = paging(f.limit ?? '100', f.offset);
-    return qb.orderBy('log.timestamp', 'DESC').take(take).skip(skip).getMany();
+    search(qb, f.q, ['log.actorName', 'log.description', 'log.recordId']);
+    return list(qb.orderBy('log.timestamp', 'DESC'), f, 100);
   }
 }

@@ -10,6 +10,7 @@ import { RequirePermission } from '../common/access/require-permission.decorator
 import { Scope } from '../common/access/scope.decorator';
 import { AccessScope } from '../common/access/access-scope.service';
 import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
+import { ApiList, List, ListQuery } from '../common/dto/paging';
 
 @ApiTags('Contributions')
 @ApiBearerAuth()
@@ -25,9 +26,11 @@ export class ContributionsController {
   }
 
   @Get()
+  @ApiList()
   @RequirePermission(R.CONTRIBUTIONS, A.VIEW)
   findAll(
     @Scope() scope: AccessScope,
+    @List() list: ListQuery,
     @Query('parishId') parishId?: string,
     @Query('presbyteryId') presbyteryId?: string,
     @Query('memberId') memberId?: string,
@@ -35,10 +38,8 @@ export class ContributionsController {
     @Query('fund') fund?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
   ) {
-    return this.contributionsService.findAll(scope, { parishId, presbyteryId, memberId, type, fund, startDate, endDate, limit, offset });
+    return this.contributionsService.findAll(scope, { parishId, presbyteryId, memberId, type, fund, startDate, endDate, ...list });
   }
 
   @Get('summary')
@@ -47,11 +48,12 @@ export class ContributionsController {
     @Scope() scope: AccessScope,
     @Query('parishId') parishId?: string,
     @Query('presbyteryId') presbyteryId?: string,
+    @Query('type') type?: ContributionType,
     @Query('fund') fund?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
-    return this.contributionsService.getFinancialSummary(scope, { parishId, presbyteryId, fund, startDate, endDate });
+    return this.contributionsService.getFinancialSummary(scope, { parishId, presbyteryId, type, fund, startDate, endDate });
   }
 
   @Get('monthly-report/:year/:month')

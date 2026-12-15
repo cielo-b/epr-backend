@@ -7,11 +7,11 @@ import { CreateEventDto, RecordAttendanceDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
 import { AccessLevel } from '../common/access/access-policy';
-import { paging } from '../common/dto/paging';
+import { ListQuery, list, search } from '../common/dto/paging';
 
 const NONE = '00000000-0000-0000-0000-000000000000';
 
-interface EventFilters {
+interface EventFilters extends ListQuery {
   type?: string;
   status?: string;
   parishId?: string;
@@ -103,9 +103,10 @@ export class EventsService {
     return this.findOne(saved.id, { all: true } as AccessScope);
   }
 
-  async findAll(scope: AccessScope, filters: EventFilters = {}): Promise<ChurchEvent[]> {
-    const { take, skip } = paging(filters.limit, filters.offset);
-    return this.query(scope, filters).orderBy('event.startDate', 'ASC').take(take).skip(skip).getMany();
+  async findAll(scope: AccessScope, filters: EventFilters = {}) {
+    const qb = this.query(scope, filters).orderBy('event.startDate', 'ASC');
+    search(qb, filters.q, ['event.title', 'event.location', 'event.venue', 'event.speakerName']);
+    return list(qb, filters);
   }
 
   async findOne(id: string, scope: AccessScope): Promise<ChurchEvent> {

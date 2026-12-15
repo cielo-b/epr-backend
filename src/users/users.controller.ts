@@ -29,6 +29,7 @@ import { Scope } from '../common/access/scope.decorator';
 import { AccessScope } from '../common/access/access-scope.service';
 import { User, UserRole } from '../entities/user.entity';
 import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
+import { ApiList, List, ListQuery } from '../common/dto/paging';
 
 const uploadDir = path.join(process.cwd(), 'uploads', 'avatars');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -98,10 +99,11 @@ export class UsersController {
   }
 
   @Get()
+  @ApiList()
   @RequirePermission(R.USERS, A.VIEW)
   @ApiOperation({ summary: 'Users in your part of the church' })
-  findAll(@Scope() scope: AccessScope) {
-    return this.usersService.findAll(scope);
+  findAll(@Scope() scope: AccessScope, @List() list: ListQuery) {
+    return this.usersService.findAll(scope, list);
   }
 
   @Get('role/:role')

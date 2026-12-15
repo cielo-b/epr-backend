@@ -6,9 +6,10 @@ export class CreateCommunityDto {
     @IsString()
     name: string;
 
-    @ApiProperty({ description: 'Unique community code' })
+    @ApiPropertyOptional({ description: 'Unique community code; made by the system when left out' })
+    @IsOptional()
     @IsString()
-    code: string;
+    code?: string;
 
     @ApiPropertyOptional({ description: 'Description' })
     @IsOptional()

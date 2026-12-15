@@ -19,6 +19,7 @@ import { CreateSuperAdminDto } from '../auth/dto/create-superadmin.dto';
 import { EmailService } from '../email/email.service';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
 import { AccessLevel, canAssignRole, ROLE_LEVEL } from '../common/access/access-policy';
+import { list, listArray, ListQuery } from '../common/dto/paging';
 
 const BCRYPT_ROUNDS = 12;
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
@@ -128,13 +129,18 @@ export class UsersService {
     return this.findOne(saved.id);
   }
 
-  async findAll(scope: AccessScope) {
+  async findAll(scope: AccessScope, q: ListQuery = {}) {
     const users = await this.usersRepository.find({
       where: { role: Not(UserRole.SUPERADMIN) },
       relations: ['createdBy', 'customRole'],
       order: { createdAt: 'DESC' },
     });
-    return users.filter((u) => this.userInScope(scope, u));
+    // Scope rules live in code (userInScope), so filter and page in memory: accounts are few.
+    const words = (q.q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = users.filter(
+      (u) => this.userInScope(scope, u) && words.every((w) => `${u.firstName} ${u.lastName} ${u.email}`.toLowerCase().includes(w)),
+    );
+    return listArray(rows, q);
   }
 
   /** Minimal list of active users, for choosing chat partners and the like. */

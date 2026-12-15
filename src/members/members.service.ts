@@ -6,9 +6,10 @@ import { Parish } from '../entities/parish.entity';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
-import { paging } from '../common/dto/paging';
+import { ListQuery, list, search } from '../common/dto/paging';
 
-export interface MemberFilters {
+export interface MemberFilters extends ListQuery {
+  presbyteryId?: string;
   parishId?: string;
   communityId?: string;
   status?: MemberStatus;
@@ -62,13 +63,14 @@ export class MembersService {
     return this.memberRepository.save(this.memberRepository.create(data));
   }
 
-  async findAll(scope: AccessScope, filters: MemberFilters = {}): Promise<Member[]> {
+  async findAll(scope: AccessScope, filters: MemberFilters = {}) {
     const qb = this.query(scope).orderBy('member.lastName', 'ASC').addOrderBy('member.firstName', 'ASC');
+    if (filters.presbyteryId) qb.andWhere('parish.presbyteryId = :presbyteryId', { presbyteryId: filters.presbyteryId });
     if (filters.parishId) qb.andWhere('member.parishId = :parishId', { parishId: filters.parishId });
     if (filters.communityId) qb.andWhere('member.communityId = :communityId', { communityId: filters.communityId });
     if (filters.status) qb.andWhere('member.status = :status', { status: filters.status });
-    const { take, skip } = paging(filters.limit, filters.offset);
-    return qb.take(take).skip(skip).getMany();
+    search(qb, filters.q, ["member.firstName || ' ' || member.lastName", 'member.lastName', 'member.membershipNumber', 'member.phone', 'member.email', 'member.nationalId']);
+    return list(qb, filters);
   }
 
   async findOne(id: string, scope: AccessScope): Promise<Member> {
@@ -90,11 +92,6 @@ export class MembersService {
     }
     if (dto.communityId !== undefined && dto.communityId !== member.communityId) {
       await this.scopeService.prepareWrite(scope, { parishId: member.parishId, communityId: dto.communityId }, 'community');
-    }
-    if (dto.membershipNumber && dto.membershipNumber !== member.membershipNumber) {
-      if (await this.memberRepository.findOne({ where: { membershipNumber: dto.membershipNumber } })) {
-        throw new BadRequestException('Membership number already exists');
-      }
     }
     delete (member as any).parish;
     delete (member as any).community;

@@ -7,9 +7,9 @@ import { User } from '../entities/user.entity';
 import { CreateContributionDto } from './dto/create-contribution.dto';
 import { UpdateContributionDto } from './dto/update-contribution.dto';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
-import { paging } from '../common/dto/paging';
+import { ListQuery, list, search } from '../common/dto/paging';
 
-export interface ContributionFilters {
+export interface ContributionFilters extends ListQuery {
   parishId?: string;
   presbyteryId?: string;
   memberId?: string;
@@ -87,9 +87,10 @@ export class ContributionsService {
     );
   }
 
-  async findAll(scope: AccessScope, filters: ContributionFilters = {}): Promise<Contribution[]> {
-    const { take, skip } = paging(filters.limit, filters.offset);
-    return this.withRelations(this.query(scope, filters)).orderBy('c.date', 'DESC').take(take).skip(skip).getMany();
+  async findAll(scope: AccessScope, filters: ContributionFilters = {}) {
+    const qb = this.withRelations(this.query(scope, filters)).orderBy('c.date', 'DESC').addOrderBy('c.receiptNumber', 'DESC');
+    search(qb, filters.q, ['c.receiptNumber', 'c.contributorName', "member.firstName || ' ' || member.lastName", 'c.transactionReference', 'c.purpose']);
+    return list(qb, filters);
   }
 
   async findOne(id: string, scope: AccessScope): Promise<Contribution> {
@@ -106,11 +107,6 @@ export class ContributionsService {
 
   async update(id: string, dto: UpdateContributionDto, scope: AccessScope): Promise<Contribution> {
     const existing = await this.findOne(id, scope);
-    if (dto.receiptNumber && dto.receiptNumber !== existing.receiptNumber) {
-      if (await this.contributionRepository.findOne({ where: { receiptNumber: dto.receiptNumber } })) {
-        throw new BadRequestException('Receipt number already exists');
-      }
-    }
     if (dto.memberId) await this.checkMember(dto.memberId, scope);
     if (dto.parishId || dto.presbyteryId) {
       await this.scopeService.prepareWrite(scope, { parishId: dto.parishId ?? existing.parishId, presbyteryId: dto.presbyteryId });

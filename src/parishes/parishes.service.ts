@@ -10,6 +10,7 @@ import { CreateParishDto } from './dto/create-parish.dto';
 import { UpdateParishDto } from './dto/update-parish.dto';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
 import { AccessLevel } from '../common/access/access-policy';
+import { ListQuery, countBy, list, mapRows, search } from '../common/dto/paging';
 
 @Injectable()
 export class ParishesService {
@@ -53,10 +54,23 @@ export class ParishesService {
     return this.parishRepository.save(this.parishRepository.create(dto));
   }
 
-  async findAll(scope: AccessScope, presbyteryId?: string): Promise<Parish[]> {
+  async findAll(scope: AccessScope, presbyteryId?: string, q: ListQuery = {}) {
     const where: any = this.scopeService.where(scope, { parish: 'id' }) ?? {};
     if (presbyteryId) where.presbyteryId = presbyteryId;
-    return this.parishRepository.find({ where, relations: ['presbytery', 'communities'], order: { name: 'ASC' } });
+    const qb = this.parishRepository
+      .createQueryBuilder('parish')
+      .leftJoinAndSelect('parish.presbytery', 'presbytery')
+      .leftJoinAndSelect('parish.communities', 'communities')
+      .where(where)
+      .orderBy('parish.name', 'ASC');
+    search(qb, q.q, ['parish.name', 'parish.code', 'parish.district', 'parish.sector', 'parish.pastorName']);
+    return mapRows(await list(qb, q), async (rows) => {
+      const members = await countBy(this.memberRepository, 'parishId', rows.map((r) => r.id), { sql: 'x.status = :st', params: { st: 'active' } });
+      for (const r of rows) {
+        r.totalMembers = members[r.id] ?? 0;
+        r.totalCommunities = r.communities?.length ?? 0;
+      }
+    });
   }
 
   async findOne(id: string, scope: AccessScope): Promise<Parish> {
@@ -77,9 +91,6 @@ export class ParishesService {
       // Moving a parish to another presbytery is a Synod decision.
       if (!scope.all) throw new NotFoundException('Presbytery not found');
       await this.assertPresbyteryWritable(scope, dto.presbyteryId);
-    }
-    if (dto.code && dto.code !== parish.code && (await this.parishRepository.findOne({ where: { code: dto.code } }))) {
-      throw new BadRequestException('Parish code already exists');
     }
     delete (parish as any).presbytery;
     delete (parish as any).communities;

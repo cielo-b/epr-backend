@@ -10,12 +10,12 @@ import { UpdateExpenseDto } from './dto/update-expense.dto';
 import { PayExpenseDto } from './dto/expense-actions.dto';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
 import { AccessLevel } from '../common/access/access-policy';
-import { paging } from '../common/dto/paging';
+import { ListQuery, list, search } from '../common/dto/paging';
 
 /** Receipts are private: kept outside the publicly served /uploads folder. */
 export const RECEIPT_DIR = path.join(process.cwd(), 'private-uploads', 'receipts');
 
-export interface ExpenseFilters {
+export interface ExpenseFilters extends ListQuery {
   parishId?: string;
   presbyteryId?: string;
   category?: ExpenseCategory;
@@ -99,15 +99,14 @@ export class ExpensesService {
     );
   }
 
-  async findAll(scope: AccessScope, filters: ExpenseFilters = {}): Promise<Expense[]> {
-    const { take, skip } = paging(filters.limit, filters.offset);
-    return this.query(scope, filters)
+  async findAll(scope: AccessScope, filters: ExpenseFilters = {}) {
+    const qb = this.query(scope, filters)
       .leftJoinAndSelect('expense.parish', 'parish')
       .leftJoinAndSelect('expense.presbytery', 'presbytery')
       .orderBy('expense.date', 'DESC')
-      .take(take)
-      .skip(skip)
-      .getMany();
+      .addOrderBy('expense.voucherNumber', 'DESC');
+    search(qb, filters.q, ['expense.voucherNumber', 'expense.description', 'expense.payeeName', 'expense.requestedByName']);
+    return list(qb, filters);
   }
 
   async findOne(id: string, scope: AccessScope): Promise<Expense> {
@@ -124,11 +123,6 @@ export class ExpensesService {
     const expense = await this.findOne(id, scope);
     if (![ExpenseStatus.PENDING, ExpenseStatus.REJECTED].includes(expense.status)) {
       throw new BadRequestException('Only pending or rejected expenses can be edited');
-    }
-    if (dto.voucherNumber && dto.voucherNumber !== expense.voucherNumber) {
-      if (await this.expenseRepository.findOne({ where: { voucherNumber: dto.voucherNumber } })) {
-        throw new ConflictException('Voucher number already exists');
-      }
     }
     const data: any = { ...dto };
     if (dto.parishId !== undefined || dto.presbyteryId !== undefined) {

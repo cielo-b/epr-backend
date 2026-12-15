@@ -1,3 +1,5 @@
+import { nextCode } from '../common/codes';
+import { Parish } from '../entities/parish.entity';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -6,6 +8,7 @@ import { Member, MemberStatus } from '../entities/member.entity';
 import { CreateCommunityDto } from './dto/create-community.dto';
 import { UpdateCommunityDto } from './dto/update-community.dto';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
+import { ListQuery, countBy, list, mapRows, search } from '../common/dto/paging';
 
 const NONE = '00000000-0000-0000-0000-000000000000';
 
@@ -14,6 +17,7 @@ export class CommunitiesService {
   constructor(
     @InjectRepository(Community) private communityRepository: Repository<Community>,
     @InjectRepository(Member) private memberRepository: Repository<Member>,
+    @InjectRepository(Parish) private parishRepository: Repository<Parish>,
     private readonly scopeService: AccessScopeService,
   ) {}
 
@@ -38,17 +42,27 @@ export class CommunitiesService {
     // Communities are created by parish level and above.
     if (scope.communityId) throw new NotFoundException('Parish not found');
     this.scopeService.assertCovers(scope, { parishId: dto.parishId }, 'parish');
-    if (await this.communityRepository.findOne({ where: { code: dto.code } })) {
+    if (dto.code && (await this.communityRepository.findOne({ where: { code: dto.code } }))) {
       throw new BadRequestException('Community code already exists');
+    }
+    if (!dto.code) {
+      // Made from the parish code: KIG001-C01, KIG001-C02…
+      const parish = await this.parishRepository.findOne({ where: { id: dto.parishId }, select: ['id', 'code'] });
+      if (!parish) throw new BadRequestException('Unknown parish');
+      dto.code = await nextCode(this.communityRepository, 'code', `${parish.code}-C`, 2);
     }
     return this.communityRepository.save(this.communityRepository.create(dto));
   }
 
-  async findAll(scope: AccessScope, filters: { parishId?: string; presbyteryId?: string } = {}): Promise<Community[]> {
+  async findAll(scope: AccessScope, filters: { parishId?: string; presbyteryId?: string } = {}, q: ListQuery = {}) {
     const qb = this.applyScope(this.scoped(), scope).orderBy('community.name', 'ASC');
     if (filters.parishId) qb.andWhere('community.parishId = :parishId', { parishId: filters.parishId });
     if (filters.presbyteryId) qb.andWhere('parish.presbyteryId = :presbyteryId', { presbyteryId: filters.presbyteryId });
-    return qb.getMany();
+    search(qb, q.q, ['community.name', 'community.code', 'community.sector', 'community.cell', 'community.village', 'community.leaderName']);
+    return mapRows(await list(qb, q), async (rows) => {
+      const members = await countBy(this.memberRepository, 'communityId', rows.map((r) => r.id), { sql: 'x.status = :st', params: { st: 'active' } });
+      for (const r of rows) r.totalMembers = members[r.id] ?? 0;
+    });
   }
 
   async findOne(id: string, scope: AccessScope): Promise<Community> {
@@ -68,9 +82,6 @@ export class CommunitiesService {
     if (dto.parishId && dto.parishId !== community.parishId) {
       if (scope.communityId) throw new NotFoundException('Parish not found');
       this.scopeService.assertCovers(scope, { parishId: dto.parishId }, 'parish');
-    }
-    if (dto.code && dto.code !== community.code && (await this.communityRepository.findOne({ where: { code: dto.code } }))) {
-      throw new BadRequestException('Community code already exists');
     }
     delete (community as any).parish;
     Object.assign(community, dto);

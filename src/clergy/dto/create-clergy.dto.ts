@@ -22,9 +22,10 @@ class PreviousAssignmentDto {
 }
 
 export class CreateClergyDto {
-    @ApiProperty()
+    @ApiPropertyOptional({ description: 'Unique minister number; made by the system when left out' })
+    @IsOptional()
     @IsString()
-    clergyNumber: string;
+    clergyNumber?: string;
 
     @ApiProperty()
     @IsString()
