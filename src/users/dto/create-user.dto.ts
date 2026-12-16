@@ -65,6 +65,11 @@ export class CreateUserDto {
   @IsUUID()
   communityId?: string;
 
+  @ApiPropertyOptional({ description: 'Member record of this person, for the self-service page' })
+  @IsOptional()
+  @IsUUID()
+  memberId?: string | null;
+
   @ApiPropertyOptional({ enum: ['en', 'fr', 'rw'], description: 'Language of the invitation email and notifications' })
   @IsOptional()
   @IsIn(['en', 'fr', 'rw'])

@@ -132,6 +132,10 @@ export class User {
   @Column({ nullable: true })
   avatarUrl: string;
 
+  /** The member record of the person who signs in, for the self-service page. */
+  @Column({ type: 'uuid', nullable: true, unique: true })
+  memberId?: string | null;
+
   // Dynamic RBAC
   @Column({ nullable: true })
   customRoleId?: string;

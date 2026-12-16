@@ -15,6 +15,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangePasswordDto, UpdateMeDto } from './dto/update-me.dto';
 import { User, UserRole } from '../entities/user.entity';
 import { UserPermission } from '../entities/user-permission.entity';
+import { Member } from '../entities/member.entity';
 import { CreateSuperAdminDto } from '../auth/dto/create-superadmin.dto';
 import { EmailService } from '../email/email.service';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
@@ -39,6 +40,8 @@ export class UsersService {
     private readonly usersRepository: Repository<User>,
     @InjectRepository(UserPermission)
     private readonly userPermissionsRepository: Repository<UserPermission>,
+    @InjectRepository(Member)
+    private readonly membersRepository: Repository<Member>,
     private readonly emailService: EmailService,
     private readonly scopeService: AccessScopeService,
   ) {}
@@ -85,6 +88,14 @@ export class UsersService {
       if (!this.userInScope(scope, placement)) {
         throw new ForbiddenException('You can only manage users in your own part of the church');
       }
+    }
+    if (dto.memberId) {
+      const member = await this.membersRepository.findOne({ where: { id: dto.memberId }, select: ['id', 'parishId', 'communityId'] });
+      if (!member || !this.scopeService.covers(scope, { parishId: member.parishId, communityId: member.communityId })) {
+        throw new NotFoundException('Member not found');
+      }
+      const owner = await this.usersRepository.findOne({ where: { memberId: dto.memberId }, select: ['id'] });
+      if (owner && owner.id !== target?.id) throw new ConflictException('This member already has a sign-in');
     }
   }
 

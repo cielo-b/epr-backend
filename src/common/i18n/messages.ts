@@ -143,6 +143,11 @@ export const MESSAGES: Msg[] = [
   { en: 'Move this local church’s communities before moving it to another parish', say: 'Move this local church’s communities first, then move it to another parish.', fr: 'Déplacez d’abord les communautés de cette église locale, puis l’église elle-même.', rw: 'Banza wimure amatorero y’ibanze y’uru rusengero mbere yo kurwimurira muri indi paruwasi.' },
   { en: 'This local church still has communities; attach them elsewhere first', say: 'This local church still has communities. Attach them elsewhere first.', fr: 'Cette église locale a encore des communautés. Rattachez-les ailleurs d’abord.', rw: 'Uru rusengero ruracyafite amatorero y’ibanze. Banza uyashyire ahandi.' },
   { en: 'The local church must belong to the same parish', say: 'Choose a local church of the community’s own parish.', fr: 'Choisissez une église locale de la paroisse de la communauté.', rw: 'Hitamo urusengero rwo muri paruwasi y’itorero ry’ibanze.' },
+  // ── Member self-service
+  { en: 'No member record is linked to your account', say: 'Your account is not linked to a member record yet. Ask your parish to link it.', fr: 'Votre compte n’est pas encore lié à une fiche de membre. Demandez à votre paroisse de le lier.', rw: 'Konti yawe ntirahuzwa n’amakuru yawe nk’umukristo. Saba paruwasi yawe kuyihuza.' },
+  { en: 'Choose a valid year', say: 'Choose a valid year.', fr: 'Choisissez une année valide.', rw: 'Hitamo umwaka wemewe.' },
+  { en: 'Add the member’s email address first; the invitation is sent there', say: 'Add the member’s email address first. The invitation to sign in is sent there.', fr: 'Ajoutez d’abord l’adresse e-mail du membre : l’invitation y est envoyée.', rw: 'Banza ushyiremo imeri y’umukristo: ubutumire bwo kwinjira bwoherezwa kuri yo.' },
+  { en: 'This member already has a sign-in', say: 'This member already has a sign-in.', fr: 'Ce membre a déjà un accès.', rw: 'Uyu mukristo asanzwe afite konti yo kwinjira.' },
   // ── Website
   { en: 'Website entry not found', say: 'This website item no longer exists.', fr: 'Cet élément du site n’existe plus.', rw: 'Iki gice cy’urubuga ntikikibaho.' },
   { en: 'Give a title in at least one language', say: 'Give a title in at least one language.', fr: 'Donnez un titre dans au moins une langue.', rw: 'Andika umutwe nibura mu rurimi rumwe.' },

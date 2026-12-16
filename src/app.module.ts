@@ -44,6 +44,7 @@ import { CustomRole } from './entities/custom-role.entity';
 import { RolesModule } from './roles/roles.module';
 import { WebsiteModule } from './website/website.module';
 import { LocalChurchesModule } from './local-churches/local-churches.module';
+import { SelfServiceModule } from './self-service/self-service.module';
 import { LocalChurch } from './entities/local-church.entity';
 import { WebEntry } from './entities/web-entry.entity';
 import { WebMessage } from './entities/web-message.entity';
@@ -126,6 +127,7 @@ import { PermissionGuard } from './common/guards/permission.guard';
     RolesModule,
     WebsiteModule,
     LocalChurchesModule,
+    SelfServiceModule,
   ],
   providers: [
     // Every route needs a valid login unless marked @Public(), then passes the

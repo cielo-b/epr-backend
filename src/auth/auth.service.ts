@@ -64,6 +64,7 @@ export class AuthService {
         parishId: user.parishId,
         communityId: user.communityId,
         avatarUrl: user.avatarUrl,
+        memberId: user.memberId ?? null,
         preferredLanguage: user.preferredLanguage,
       },
     };

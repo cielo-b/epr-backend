@@ -177,6 +177,26 @@ async function main() {
     check('A community cannot join a local church of another parish', (await call('PATCH', `/communities/${C.id}`, admin, { localChurchId: otherLc.data?.id })).status === 400);
   }
 
+  // ---- Member self-service ----
+  if (inside.status === 201) {
+    const mid = inside.data.id;
+    const link = await call('PATCH', `/users/${accounts.member.id}`, admin, { memberId: mid });
+    check('Staff can link an account to its member record', link.status === 200, link.status);
+    const mine = await call('GET', '/me/member', tok.member);
+    check('Member sees their own record', mine.status === 200 && mine.data?.member?.membershipNumber === inside.data.membershipNumber, mine.status);
+    check('Own record hides internal notes and national ID', mine.status === 200 && !('notes' in mine.data.member) && !('nationalId' in mine.data.member));
+    check('Member can correct their phone', (await call('PATCH', '/me/member', tok.member, { phone: '+250788000000' })).status === 200);
+    check('Member cannot change their own name or status', (await call('PATCH', '/me/member', tok.member, { firstName: 'X', status: 'deceased' })).status === 400);
+    check('Member can open a giving statement', (await call('GET', `/me/member/statement?year=${new Date().getFullYear()}`, tok.member)).status === 200);
+    check('An account without a member link gets no record', (await call('GET', '/me/member', tok.pastor)).status === 404);
+    check('A member record cannot have two sign-ins', (await call('PATCH', `/users/${accounts.leader.id}`, admin, { memberId: mid })).status === 409);
+    check('A member without email cannot be invited', (await call('POST', `/members/${mid}/account`, tok.pastor, {})).status === 400);
+    check('Elder cannot give sign-ins', denied((await call('POST', `/members/${mid}/account`, tok.elder, {})).status));
+    const far = allMembers.find((m) => m.parishId === B.id);
+    if (far) check('Pastor cannot give a sign-in to a member of another parish', [403, 404].includes((await call('POST', `/members/${far.id}/account`, tok.pastor, {})).status));
+    await call('PATCH', `/users/${accounts.member.id}`, admin, { memberId: null });
+  }
+
   // ---- Money: who records, who approves ----
   const exp = { category: 'supplies', description: `Role check ${tag}`, amount: 1000, date: new Date().toISOString().slice(0, 10), parishId: A.id };
   const byAccountant = await call('POST', '/expenses', tok.accountant, exp);
