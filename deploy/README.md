@@ -15,25 +15,29 @@ NCSA has authorised hosting elsewhere.
    `epr-backend`, `epr-frontend`, `epr-website`.
 3. `cd /srv/epr/epr-backend/deploy && cp .env.example .env`, then fill in `.env`
    (secrets: `openssl rand -base64 48`). Keep `.env` readable by root only.
-4. Images: either `docker login ghcr.io` (a token that can read packages) and
-   `docker compose pull`, or build here with `docker compose build`.
-5. `docker compose up -d`. The API creates the database tables on first start.
-6. Create the first administrator once, then remove `SUPERADMIN_CREATION_KEY` from `.env`
+4. `docker compose up -d --build`: this builds the three images here and starts everything.
+   The API creates the database tables on first start.
+5. Create the first administrator once, then remove `SUPERADMIN_CREATION_KEY` from `.env`
    and run `docker compose up -d api`:
 
    ```bash
    curl -X POST https://APP_DOMAIN/api/auth/create-superadmin -H 'Content-Type: application/json' \
      -d '{"email":"…","password":"…","firstName":"…","lastName":"…","superadminCreationKey":"…"}'
    ```
-7. Backups: add `deploy/backup.sh` to cron (see the script) and copy `deploy/backups`
+6. Backups: add `deploy/backup.sh` to cron (see the script) and copy `deploy/backups`
    to a second site.
 
 ## Updates
 
-Pushing to the `production` branch of a repository runs its tests, builds its image, and
-installs it on the server (`.github/workflows/deploy.yml` lists the secrets it needs).
-Each deploy writes the installed commit to `API_TAG`, `WEB_TAG` or `SITE_TAG` in `.env`.
-To roll back, set the previous commit there and run `docker compose up -d`.
+Pull the new code in each repository, then rebuild and restart:
+
+```bash
+cd /srv/epr && git -C epr-backend pull && git -C epr-frontend pull && git -C epr-website pull
+cd epr-backend/deploy && docker compose up -d --build
+```
+
+To roll back, check out the previous commit in the repository concerned and run the same
+`docker compose up -d --build`.
 
 ## Database changes
 

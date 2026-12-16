@@ -1,7 +1,7 @@
 # EPR on one server: database, API, church management app, public website, and Caddy for HTTPS.
 # Copy deploy/.env.example to deploy/.env, fill it in, then:  docker compose up -d
-# Images come from the registry (built by GitHub Actions); `docker compose build` builds them
-# locally instead, from the three repositories checked out side by side.
+# The images are built here, from the three repositories checked out side by side:
+#   docker compose up -d --build
 
 name: epr
 
@@ -22,7 +22,7 @@ services:
       retries: 10
 
   api:
-    image: ${REGISTRY:-ghcr.io/cielo-b}/epr-api:${API_TAG:-latest}
+    image: epr-api:local
     build: ..
     restart: unless-stopped
     depends_on:
@@ -43,7 +43,7 @@ services:
       - private-uploads:/app/private-uploads
 
   web:
-    image: ${REGISTRY:-ghcr.io/cielo-b}/epr-web:${WEB_TAG:-latest}
+    image: epr-web:local
     build:
       context: ../../epr-frontend
       args:
@@ -55,7 +55,7 @@ services:
     depends_on: [api]
 
   site:
-    image: ${REGISTRY:-ghcr.io/cielo-b}/epr-site:${SITE_TAG:-latest}
+    image: epr-site:local
     build:
       context: ../../epr-website
       args:

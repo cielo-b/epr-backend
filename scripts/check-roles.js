@@ -45,7 +45,7 @@ async function main() {
   adminToken = admin;
 
   // Two presbyteries, a parish in each, a community in the first parish.
-  // On an empty database (CI) they are created first and kept for later runs.
+  // On an empty database they are created first and kept for later runs.
   let presbyteries = items((await call('GET', '/presbyteries', admin)).data);
   let parishes = items((await call('GET', '/parishes', admin)).data);
   const withParish = presbyteries.filter((p) => parishes.some((x) => x.presbyteryId === p.id));
