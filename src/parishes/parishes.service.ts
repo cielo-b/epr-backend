@@ -1,3 +1,4 @@
+import { PeopleService } from '../users/people.service';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -21,6 +22,7 @@ export class ParishesService {
     @InjectRepository(Member) private memberRepository: Repository<Member>,
     @InjectRepository(Sacrament) private sacramentRepository: Repository<Sacrament>,
     private readonly scopeService: AccessScopeService,
+    private readonly people: PeopleService,
   ) {}
 
   /** Parishes are visible to everyone above or inside them. */
@@ -53,7 +55,13 @@ export class ParishesService {
     if (!dto.code) dto.code = await this.generateCode(dto.name);
     await this.checkParent(dto.kind, dto.parentParishId, dto.presbyteryId);
     if (dto.kind !== ParishKind.SUB_PARISH) dto.parentParishId = null;
+    await this.applyLeaders(dto, dto.presbyteryId, scope);
     return this.parishRepository.save(this.parishRepository.create(dto));
+  }
+
+  private async applyLeaders(dto: Partial<CreateParishDto>, presbyteryId: string, scope: AccessScope) {
+    await this.people.applyLeader(dto, 'pastorId', { name: 'pastorName', email: 'pastorEmail', phone: 'pastorPhone' }, presbyteryId, scope);
+    await this.people.applyLeader(dto, 'administratorId', { name: 'administratorName' }, presbyteryId, scope);
   }
 
   /** A sub-parish needs a mother parish: a full parish of the same presbytery. */
@@ -117,6 +125,7 @@ export class ParishesService {
       }
       await this.checkParent(kind, parentId, dto.presbyteryId ?? parish.presbyteryId, id);
     }
+    await this.applyLeaders(dto, dto.presbyteryId ?? parish.presbyteryId, scope);
     delete (parish as any).presbytery;
     delete (parish as any).communities;
     Object.assign(parish, dto);

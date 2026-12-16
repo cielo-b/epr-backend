@@ -148,6 +148,9 @@ export const MESSAGES: Msg[] = [
   { en: 'Choose a valid year', say: 'Choose a valid year.', fr: 'Choisissez une année valide.', rw: 'Hitamo umwaka wemewe.' },
   { en: 'Add the member’s email address first; the invitation is sent there', say: 'Add the member’s email address first. The invitation to sign in is sent there.', fr: 'Ajoutez d’abord l’adresse e-mail du membre : l’invitation y est envoyée.', rw: 'Banza ushyiremo imeri y’umukristo: ubutumire bwo kwinjira bwoherezwa kuri yo.' },
   { en: 'This member already has a sign-in', say: 'This member already has a sign-in.', fr: 'Ce membre a déjà un accès.', rw: 'Uyu mukristo asanzwe afite konti yo kwinjira.' },
+  // ── Leaders as accounts
+  { en: 'Choose an active account from this presbytery', say: 'Choose an active account from this presbytery, in your part of the church.', fr: 'Choisissez un compte actif de ce presbytère, dans votre ressort.', rw: 'Hitamo konti ikora yo muri uru rurembo, mu gice cyawe.' },
+  { en: 'Enter a valid phone number', say: 'Enter a valid phone number, for example +250 788 123 456.', fr: 'Saisissez un numéro de téléphone valide, par ex. +250 788 123 456.', rw: 'Andika nimero ya telefoni yemewe, urugero +250 788 123 456.' },
   // ── Website
   { en: 'Website entry not found', say: 'This website item no longer exists.', fr: 'Cet élément du site n’existe plus.', rw: 'Iki gice cy’urubuga ntikikibaho.' },
   { en: 'Give a title in at least one language', say: 'Give a title in at least one language.', fr: 'Donnez un titre dans au moins une langue.', rw: 'Andika umutwe nibura mu rurimi rumwe.' },

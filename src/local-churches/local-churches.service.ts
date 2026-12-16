@@ -1,3 +1,4 @@
+import { PeopleService } from '../users/people.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -18,13 +19,15 @@ export class LocalChurchesService {
     @InjectRepository(Parish) private readonly parishes: Repository<Parish>,
     @InjectRepository(Community) private readonly communities: Repository<Community>,
     private readonly scopes: AccessScopeService,
+    private readonly people: PeopleService,
   ) {}
 
   async create(dto: CreateLocalChurchDto, scope: AccessScope) {
     if (scope.communityId) throw new NotFoundException('Parish not found');
     this.scopes.assertCovers(scope, { parishId: dto.parishId }, 'parish');
-    const parish = await this.parishes.findOne({ where: { id: dto.parishId }, select: ['id', 'code'] });
+    const parish = await this.parishes.findOne({ where: { id: dto.parishId }, select: ['id', 'code', 'presbyteryId'] });
     if (!parish) throw new BadRequestException('Unknown parish');
+    await this.people.applyLeader(dto, 'leaderId', { name: 'leaderName', phone: 'leaderPhone' }, parish.presbyteryId, scope);
     const code = await nextCode(this.repo, 'code', `${parish.code}-L`, 2);
     return this.repo.save(this.repo.create({ ...dto, code }));
   }
@@ -54,6 +57,10 @@ export class LocalChurchesService {
       if (await this.communities.count({ where: { localChurchId: id } })) {
         throw new BadRequestException('Move this local church’s communities before moving it to another parish');
       }
+    }
+    if (dto.leaderId) {
+      const parish = await this.parishes.findOne({ where: { id: dto.parishId ?? lc.parishId }, select: ['id', 'presbyteryId'] });
+      await this.people.applyLeader(dto, 'leaderId', { name: 'leaderName', phone: 'leaderPhone' }, parish!.presbyteryId, scope);
     }
     delete (lc as any).parish;
     Object.assign(lc, dto);

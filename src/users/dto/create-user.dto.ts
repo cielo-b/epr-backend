@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEmail, IsString, MinLength, IsEnum, IsOptional, IsBoolean, ValidateNested, IsUUID } from 'class-validator';
-import { IsIn } from 'class-validator';
+import { IsIn, Matches } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { UserRole } from '../../entities/user.entity';
@@ -64,6 +64,11 @@ export class CreateUserDto {
   @IsOptional()
   @IsUUID()
   communityId?: string;
+
+  @ApiPropertyOptional({ description: 'Mobile number, for SMS' })
+  @IsOptional()
+  @Matches(/^\+?[0-9 ]{9,16}$/, { message: 'Enter a valid phone number' })
+  phone?: string;
 
   @ApiPropertyOptional({ description: 'Member record of this person, for the self-service page' })
   @IsOptional()

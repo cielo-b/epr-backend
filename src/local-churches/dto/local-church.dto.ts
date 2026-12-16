@@ -8,6 +8,7 @@ export class CreateLocalChurchDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) sector?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) cell?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) village?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() leaderId?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) leaderName?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) leaderPhone?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) worshipTime?: string;

@@ -1,5 +1,5 @@
 import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MinLength, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, MinLength, MaxLength, Matches } from 'class-validator';
 
 export class UpdateMeDto {
   @ApiPropertyOptional()
@@ -18,6 +18,11 @@ export class UpdateMeDto {
   @IsOptional()
   @IsIn(['en', 'fr', 'rw'])
   preferredLanguage?: 'en' | 'fr' | 'rw';
+
+  @ApiPropertyOptional({ description: 'Mobile number, for SMS' })
+  @IsOptional()
+  @Matches(/^\+?[0-9 ]{9,16}$/, { message: 'Enter a valid phone number' })
+  phone?: string;
 }
 
 export class ChangePasswordDto {

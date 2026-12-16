@@ -47,8 +47,8 @@ export class CreateCommunityDto {
 
     @ApiPropertyOptional({ description: 'Leader ID (User)' })
     @IsOptional()
-    @IsString()
-    leaderId?: string;
+    @IsUUID()
+    leaderId?: string | null;
 
     @ApiPropertyOptional({ description: 'Leader name' })
     @IsOptional()
@@ -67,8 +67,8 @@ export class CreateCommunityDto {
 
     @ApiPropertyOptional({ description: 'Assistant leader ID' })
     @IsOptional()
-    @IsString()
-    assistantLeaderId?: string;
+    @IsUUID()
+    assistantLeaderId?: string | null;
 
     @ApiPropertyOptional({ description: 'Assistant leader name' })
     @IsOptional()

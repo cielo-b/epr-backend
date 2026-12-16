@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -20,6 +21,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
 import { UsersService } from './users.service';
+import { PeopleService } from './people.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangePasswordDto, UpdateMeDto } from './dto/update-me.dto';
@@ -50,7 +52,10 @@ const avatarUpload = FileInterceptor('file', {
 @ApiBearerAuth()
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly people_: PeopleService,
+  ) {}
 
   // ------------------------------------------------ self-service (any logged-in user)
 
@@ -81,6 +86,19 @@ export class UsersController {
   uploadProfileImage(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: User) {
     if (!file) throw new BadRequestException('No image uploaded');
     return this.usersService.updateAvatar(user.id, `/uploads/avatars/${file.filename}`);
+  }
+
+  @Get('people')
+  @RequirePermission(R.USERS, A.VIEW)
+  @ApiOperation({ summary: 'Active accounts in a presbytery, parish or community, for choosing leaders' })
+  people(
+    @Scope() scope: AccessScope,
+    @Query('presbyteryId') presbyteryId?: string,
+    @Query('parishId') parishId?: string,
+    @Query('communityId') communityId?: string,
+    @Query('q') q?: string,
+  ) {
+    return this.people_.find(scope, { presbyteryId, parishId, communityId }, q);
   }
 
   @Get('directory')

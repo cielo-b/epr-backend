@@ -1,3 +1,4 @@
+import { PeopleService } from '../users/people.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -17,6 +18,7 @@ export class PresbyteriesService {
     @InjectRepository(Parish) private parishRepository: Repository<Parish>,
     @InjectRepository(Community) private communityRepository: Repository<Community>,
     @InjectRepository(Member) private memberRepository: Repository<Member>,
+    private readonly people: PeopleService,
   ) {}
 
   private visible(scope: AccessScope, id: string) {
@@ -27,6 +29,8 @@ export class PresbyteriesService {
     if (await this.presbyteryRepository.findOne({ where: { name: dto.name } })) {
       throw new BadRequestException('A presbytery with this name already exists');
     }
+    // Nobody can be placed in a presbytery that does not exist yet: choose its leader afterwards.
+    delete dto.leaderId;
     return this.presbyteryRepository.save(this.presbyteryRepository.create(dto));
   }
 
@@ -62,6 +66,7 @@ export class PresbyteriesService {
 
   async update(id: string, dto: UpdatePresbyteryDto, scope: AccessScope): Promise<Presbytery> {
     const presbytery = await this.findOne(id, scope);
+    await this.people.applyLeader(dto, 'leaderId', { name: 'leaderName', email: 'leaderEmail', phone: 'leaderPhone' }, id, scope);
     Object.assign(presbytery, dto);
     return this.presbyteryRepository.save(presbytery);
   }

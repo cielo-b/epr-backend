@@ -1,3 +1,4 @@
+import { PeopleService } from '../users/people.service';
 import { nextCode } from '../common/codes';
 import { Parish } from '../entities/parish.entity';
 import { LocalChurch } from '../entities/local-church.entity';
@@ -21,6 +22,7 @@ export class CommunitiesService {
     @InjectRepository(Parish) private parishRepository: Repository<Parish>,
     @InjectRepository(LocalChurch) private localChurchRepository: Repository<LocalChurch>,
     private readonly scopeService: AccessScopeService,
+    private readonly people: PeopleService,
   ) {}
 
   private covers(scope: AccessScope, c: Pick<Community, 'id' | 'parishId'>) {
@@ -54,7 +56,16 @@ export class CommunitiesService {
       dto.code = await nextCode(this.communityRepository, 'code', `${parish.code}-C`, 2);
     }
     await this.checkLocalChurch(dto.localChurchId, dto.parishId);
+    await this.applyLeaders(dto, dto.parishId, scope);
     return this.communityRepository.save(this.communityRepository.create(dto));
+  }
+
+  private async applyLeaders(dto: Partial<CreateCommunityDto>, parishId: string, scope: AccessScope) {
+    if (!dto.leaderId && !dto.assistantLeaderId) return;
+    const parish = await this.parishRepository.findOne({ where: { id: parishId }, select: ['id', 'presbyteryId'] });
+    if (!parish) throw new BadRequestException('Unknown parish');
+    await this.people.applyLeader(dto, 'leaderId', { name: 'leaderName', email: 'leaderEmail', phone: 'leaderPhone' }, parish.presbyteryId, scope);
+    await this.people.applyLeader(dto, 'assistantLeaderId', { name: 'assistantLeaderName' }, parish.presbyteryId, scope);
   }
 
   /** A community's local church must be one of its own parish. */
@@ -98,6 +109,7 @@ export class CommunitiesService {
     // Moving to another parish leaves the old parish's local church behind.
     if (dto.parishId && dto.parishId !== community.parishId && dto.localChurchId === undefined) dto.localChurchId = null;
     await this.checkLocalChurch(dto.localChurchId !== undefined ? dto.localChurchId : community.localChurchId, parishId);
+    await this.applyLeaders(dto, parishId, scope);
     delete (community as any).parish;
     Object.assign(community, dto);
     return this.communityRepository.save(community);

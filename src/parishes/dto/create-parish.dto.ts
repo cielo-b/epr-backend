@@ -48,8 +48,8 @@ export class CreateParishDto {
 
     @ApiPropertyOptional({ description: 'Pastor ID (User)' })
     @IsOptional()
-    @IsString()
-    pastorId?: string;
+    @IsUUID()
+    pastorId?: string | null;
 
     @ApiPropertyOptional({ description: 'Pastor name' })
     @IsOptional()
@@ -68,8 +68,8 @@ export class CreateParishDto {
 
     @ApiPropertyOptional({ description: 'Administrator ID (User)' })
     @IsOptional()
-    @IsString()
-    administratorId?: string;
+    @IsUUID()
+    administratorId?: string | null;
 
     @ApiPropertyOptional({ description: 'Administrator name' })
     @IsOptional()

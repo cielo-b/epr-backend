@@ -197,6 +197,24 @@ async function main() {
     await call('PATCH', `/users/${accounts.member.id}`, admin, { memberId: null });
   }
 
+  // ---- Leaders are accounts ----
+  {
+    const before = (await call('GET', `/presbyteries/${P1.id}`, admin)).data;
+    const comm = (await call('GET', `/communities/${C.id}`, admin)).data;
+    const setP = await call('PATCH', `/presbyteries/${P1.id}`, admin, { leaderId: accounts.moderator.id });
+    check('Presbytery leader can be chosen from its accounts', setP.status === 200 && setP.data?.leaderName === 'Role moderator', `${setP.status} ${setP.data?.leaderName}`);
+    check('A Synod account is not a presbytery leader', (await call('PATCH', `/presbyteries/${P1.id}`, admin, { leaderId: accounts.president.id })).status === 400);
+    const setC = await call('PATCH', `/communities/${C.id}`, tok.pastor, { leaderId: accounts.leader.id });
+    check('Pastor can make a community leader of an account', setC.status === 200 && setC.data?.leaderName === 'Role leader', `${setC.status}`);
+    check('Pastor cannot pick an account outside their part of the church', (await call('PATCH', `/communities/${C.id}`, tok.pastor, { leaderId: accounts.moderator.id })).status === 400);
+    const people = await call('GET', `/users/people?presbyteryId=${P1.id}`, tok.pastor);
+    const ids = (people.data || []).map((p) => p.id);
+    check('People list shows the pastor only their own part', people.status === 200 && ids.includes(accounts.leader.id) && !ids.includes(accounts.moderator.id), people.status);
+    check('Plain member cannot list people', denied((await call('GET', `/users/people?presbyteryId=${P1.id}`, tok.member)).status));
+    await call('PATCH', `/presbyteries/${P1.id}`, admin, { leaderId: null, leaderName: before.leaderName ?? '', leaderEmail: before.leaderEmail ?? null, leaderPhone: before.leaderPhone ?? '' });
+    await call('PATCH', `/communities/${C.id}`, admin, { leaderId: null, leaderName: comm.leaderName ?? '', leaderEmail: comm.leaderEmail ?? null, leaderPhone: comm.leaderPhone ?? '' });
+  }
+
   // ---- Money: who records, who approves ----
   const exp = { category: 'supplies', description: `Role check ${tag}`, amount: 1000, date: new Date().toISOString().slice(0, 10), parishId: A.id };
   const byAccountant = await call('POST', '/expenses', tok.accountant, exp);

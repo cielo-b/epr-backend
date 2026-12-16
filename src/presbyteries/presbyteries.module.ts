@@ -1,3 +1,4 @@
+import { UsersModule } from '../users/users.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Parish } from '../entities/parish.entity';
@@ -9,7 +10,7 @@ import { PresbyteriesController } from './presbyteries.controller';
 import { Presbytery } from '../entities/presbytery.entity';
 
 @Module({
-    imports: [TypeOrmModule.forFeature([Presbytery, Parish, Community, Member, Sacrament])],
+    imports: [TypeOrmModule.forFeature([Presbytery, Parish, Community, Member, Sacrament]), UsersModule],
     controllers: [PresbyteriesController],
     providers: [PresbyteriesService],
     exports: [PresbyteriesService],

@@ -33,6 +33,10 @@ export class LocalChurch {
   @Column({ nullable: true })
   village: string;
 
+  /** Account of the leader, when they have one. */
+  @Column({ type: 'uuid', nullable: true })
+  leaderId: string | null;
+
   @Column({ nullable: true })
   leaderName: string;
 

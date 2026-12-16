@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsEmail, IsBoolean } from 'class-validator';
+import { IsString, IsOptional, IsEmail, IsBoolean, IsUUID } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreatePresbyteryDto {
@@ -23,8 +23,8 @@ export class CreatePresbyteryDto {
 
     @ApiPropertyOptional({ description: 'Leader ID (User)' })
     @IsOptional()
-    @IsString()
-    leaderId?: string;
+    @IsUUID()
+    leaderId?: string | null;
 
     @ApiPropertyOptional({ description: 'Leader name' })
     @IsOptional()
