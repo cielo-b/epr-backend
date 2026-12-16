@@ -1,7 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Parish } from '../entities/parish.entity';
+import { Parish, ParishKind } from '../entities/parish.entity';
 import { Presbytery } from '../entities/presbytery.entity';
 import { Community } from '../entities/community.entity';
 import { Member, MemberStatus } from '../entities/member.entity';
@@ -51,12 +51,27 @@ export class ParishesService {
       throw new BadRequestException('Parish code already exists');
     }
     if (!dto.code) dto.code = await this.generateCode(dto.name);
+    await this.checkParent(dto.kind, dto.parentParishId, dto.presbyteryId);
+    if (dto.kind !== ParishKind.SUB_PARISH) dto.parentParishId = null;
     return this.parishRepository.save(this.parishRepository.create(dto));
   }
 
-  async findAll(scope: AccessScope, presbyteryId?: string, q: ListQuery = {}) {
+  /** A sub-parish needs a mother parish: a full parish of the same presbytery. */
+  private async checkParent(kind: ParishKind | undefined, parentId: string | null | undefined, presbyteryId: string, selfId?: string) {
+    if (kind !== ParishKind.SUB_PARISH) return;
+    if (!parentId) throw new BadRequestException('Choose the parish this sub-parish depends on');
+    if (parentId === selfId) throw new BadRequestException('A sub-parish cannot depend on itself');
+    const parent = await this.parishRepository.findOne({ where: { id: parentId }, select: ['id', 'kind', 'presbyteryId'] });
+    if (!parent || parent.kind === ParishKind.SUB_PARISH || parent.presbyteryId !== presbyteryId) {
+      throw new BadRequestException('The mother parish must be a full parish of the same presbytery');
+    }
+  }
+
+  async findAll(scope: AccessScope, presbyteryId?: string, q: ListQuery = {}, filters: { kind?: string; parentParishId?: string } = {}) {
     const where: any = this.scopeService.where(scope, { parish: 'id' }) ?? {};
     if (presbyteryId) where.presbyteryId = presbyteryId;
+    if (filters.kind) where.kind = filters.kind;
+    if (filters.parentParishId) where.parentParishId = filters.parentParishId;
     const qb = this.parishRepository
       .createQueryBuilder('parish')
       .leftJoinAndSelect('parish.presbytery', 'presbytery')
@@ -92,9 +107,20 @@ export class ParishesService {
       if (!scope.all) throw new NotFoundException('Presbytery not found');
       await this.assertPresbyteryWritable(scope, dto.presbyteryId);
     }
+    const kind = dto.kind ?? parish.kind;
+    const parentId = dto.parentParishId !== undefined ? dto.parentParishId : parish.parentParishId;
+    if (kind !== parish.kind || parentId !== parish.parentParishId) {
+      // Whether a parish stands alone or depends on another is decided above the parish.
+      if (!scope.all && scope.level !== AccessLevel.PRESBYTERY) throw new ForbiddenException('Only the presbytery or the Synod can change this');
+      if (kind === ParishKind.SUB_PARISH && (await this.parishRepository.count({ where: { parentParishId: id } }))) {
+        throw new BadRequestException('This parish has sub-parishes, so it cannot become one');
+      }
+      await this.checkParent(kind, parentId, dto.presbyteryId ?? parish.presbyteryId, id);
+    }
     delete (parish as any).presbytery;
     delete (parish as any).communities;
     Object.assign(parish, dto);
+    if (parish.kind !== ParishKind.SUB_PARISH) parish.parentParishId = null;
     return this.parishRepository.save(parish);
   }
 
@@ -105,6 +131,9 @@ export class ParishesService {
     }
     if (await this.communityRepository.count({ where: { parishId: id } })) {
       throw new BadRequestException('This parish still has communities; move or delete them first');
+    }
+    if (await this.parishRepository.count({ where: { parentParishId: id } })) {
+      throw new BadRequestException('This parish still has sub-parishes; attach them to another parish first');
     }
     await this.parishRepository.remove(parish);
   }

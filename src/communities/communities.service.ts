@@ -1,5 +1,6 @@
 import { nextCode } from '../common/codes';
 import { Parish } from '../entities/parish.entity';
+import { LocalChurch } from '../entities/local-church.entity';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -18,6 +19,7 @@ export class CommunitiesService {
     @InjectRepository(Community) private communityRepository: Repository<Community>,
     @InjectRepository(Member) private memberRepository: Repository<Member>,
     @InjectRepository(Parish) private parishRepository: Repository<Parish>,
+    @InjectRepository(LocalChurch) private localChurchRepository: Repository<LocalChurch>,
     private readonly scopeService: AccessScopeService,
   ) {}
 
@@ -51,11 +53,20 @@ export class CommunitiesService {
       if (!parish) throw new BadRequestException('Unknown parish');
       dto.code = await nextCode(this.communityRepository, 'code', `${parish.code}-C`, 2);
     }
+    await this.checkLocalChurch(dto.localChurchId, dto.parishId);
     return this.communityRepository.save(this.communityRepository.create(dto));
   }
 
-  async findAll(scope: AccessScope, filters: { parishId?: string; presbyteryId?: string } = {}, q: ListQuery = {}) {
+  /** A community's local church must be one of its own parish. */
+  private async checkLocalChurch(localChurchId: string | null | undefined, parishId: string) {
+    if (!localChurchId) return;
+    const lc = await this.localChurchRepository.findOne({ where: { id: localChurchId }, select: ['id', 'parishId'] });
+    if (!lc || lc.parishId !== parishId) throw new BadRequestException('The local church must belong to the same parish');
+  }
+
+  async findAll(scope: AccessScope, filters: { parishId?: string; presbyteryId?: string; localChurchId?: string } = {}, q: ListQuery = {}) {
     const qb = this.applyScope(this.scoped(), scope).orderBy('community.name', 'ASC');
+    if (filters.localChurchId) qb.andWhere('community.localChurchId = :lc', { lc: filters.localChurchId });
     if (filters.parishId) qb.andWhere('community.parishId = :parishId', { parishId: filters.parishId });
     if (filters.presbyteryId) qb.andWhere('parish.presbyteryId = :presbyteryId', { presbyteryId: filters.presbyteryId });
     search(qb, q.q, ['community.name', 'community.code', 'community.sector', 'community.cell', 'community.village', 'community.leaderName']);
@@ -83,6 +94,10 @@ export class CommunitiesService {
       if (scope.communityId) throw new NotFoundException('Parish not found');
       this.scopeService.assertCovers(scope, { parishId: dto.parishId }, 'parish');
     }
+    const parishId = dto.parishId ?? community.parishId;
+    // Moving to another parish leaves the old parish's local church behind.
+    if (dto.parishId && dto.parishId !== community.parishId && dto.localChurchId === undefined) dto.localChurchId = null;
+    await this.checkLocalChurch(dto.localChurchId !== undefined ? dto.localChurchId : community.localChurchId, parishId);
     delete (community as any).parish;
     Object.assign(community, dto);
     return this.communityRepository.save(community);

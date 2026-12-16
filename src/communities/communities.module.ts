@@ -7,9 +7,10 @@ import { Sacrament } from '../entities/sacrament.entity';
 import { CommunitiesService } from './communities.service';
 import { CommunitiesController } from './communities.controller';
 import { Community } from '../entities/community.entity';
+import { LocalChurch } from '../entities/local-church.entity';
 
 @Module({
-    imports: [TypeOrmModule.forFeature([Presbytery, Parish, Community, Member, Sacrament])],
+    imports: [TypeOrmModule.forFeature([Presbytery, Parish, Community, Member, Sacrament, LocalChurch])],
     controllers: [CommunitiesController],
     providers: [CommunitiesService],
     exports: [CommunitiesService],

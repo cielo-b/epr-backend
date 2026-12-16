@@ -25,8 +25,13 @@ export class ParishesController {
   @ApiList()
   @RequirePermission(R.PARISHES, A.VIEW)
   @ApiQuery({ name: 'presbyteryId', required: false })
-  findAll(@Scope() scope: AccessScope, @List() list: ListQuery, @Query('presbyteryId') presbyteryId?: string) {
-    return this.parishesService.findAll(scope, presbyteryId, list);
+  @ApiQuery({ name: 'kind', required: false, description: 'parish or sub_parish' })
+  @ApiQuery({ name: 'parentParishId', required: false, description: 'Sub-parishes of this parish' })
+  findAll(
+    @Scope() scope: AccessScope, @List() list: ListQuery, @Query('presbyteryId') presbyteryId?: string,
+    @Query('kind') kind?: string, @Query('parentParishId') parentParishId?: string,
+  ) {
+    return this.parishesService.findAll(scope, presbyteryId, list, { kind, parentParishId });
   }
 
   @Get('search')

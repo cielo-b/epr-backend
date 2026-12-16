@@ -162,6 +162,10 @@ export const FIELDS: Record<string, Tri> = {
   voucherNumber: { en: 'Voucher number', fr: 'Numéro de la pièce de caisse', rw: 'Nimero y’urupapuro rwo gusohora amafaranga' },
   witnessNames: { en: 'Witnesses', fr: 'Témoins', rw: 'Abahamya' },
   preferredLanguage: { en: 'Language', fr: 'Langue', rw: 'Ururimi' },
+  parentParishId: { en: 'Mother parish', fr: 'Paroisse mère', rw: 'Paruwasi nkuru' },
+  localChurchId: { en: 'Local church', fr: 'Église locale', rw: 'Urusengero' },
+  worshipTime: { en: 'Time of worship', fr: 'Heure du culte', rw: 'Isaha y’amateraniro' },
+  seats: { en: 'Seats', fr: 'Places assises', rw: 'Imyanya yo kwicara' },
   // Website
   kind: { en: 'Type', fr: 'Type', rw: 'Ubwoko' },
   summary: { en: 'Short summary', fr: 'Résumé', rw: 'Incamake' },

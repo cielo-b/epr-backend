@@ -37,6 +37,7 @@ export const ROLE_LEVEL: Record<UserRole, AccessLevel> = {
   [UserRole.REVEREND]: AccessLevel.PARISH,
   [UserRole.DEACON]: AccessLevel.PARISH,
   [UserRole.EVANGELIST]: AccessLevel.PARISH,
+  [UserRole.ELDER]: AccessLevel.PARISH,
 
   [UserRole.COMMUNITY_LEADER]: AccessLevel.COMMUNITY,
   [UserRole.COMMUNITY_ASSISTANT]: AccessLevel.COMMUNITY,
@@ -143,6 +144,9 @@ export const ROLE_GRANTS: Record<UserRole, Grants> = {
   [UserRole.REVEREND]: { ...REGISTER_VIEW, [R.SACRAMENTS]: EDIT, [R.EVENTS]: EDIT },
   [UserRole.DEACON]: REGISTER_VIEW,
   [UserRole.EVANGELIST]: { ...REGISTER_VIEW, [R.EVENTS]: EDIT },
+  // Elders sit on the parish council and visit members: they keep member records up to date,
+  // but do not delete them, handle money or manage accounts.
+  [UserRole.ELDER]: { ...REGISTER_VIEW, [R.MEMBERS]: [A.VIEW, A.CREATE, A.UPDATE, A.DOWNLOAD], [R.EVENTS]: EDIT },
 
   [UserRole.COMMUNITY_LEADER]: {
     [R.PARISHES]: VIEW,

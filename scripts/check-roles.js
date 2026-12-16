@@ -66,6 +66,7 @@ async function main() {
     secretary: { role: 'PARISH_SECRETARY', parishId: A.id },
     accountant: { role: 'PARISH_ACCOUNTANT', parishId: A.id },
     reverend: { role: 'REVEREND', parishId: A.id },
+    elder: { role: 'ELDER', parishId: A.id },
     leader: { role: 'COMMUNITY_LEADER', communityId: C.id },
     member: { role: 'MEMBER', communityId: C.id },
   };
@@ -140,6 +141,41 @@ async function main() {
   check('Pastor cannot read the activity log', denied((await call('GET', '/audit-logs', tok.pastor)).status));
   const modLog = items((await call('GET', '/audit-logs', tok.moderator)).data);
   check('Moderator reads only their presbytery activity', modLog.every((l) => !l.parishId || parishes.find((p) => p.id === l.parishId)?.presbyteryId === P1.id));
+
+  // ---- Elders, sub-parishes and local churches ----
+  if (inside.status === 201) {
+    const mid = inside.data.id;
+    check('Elder can update a member of their parish', (await call('PATCH', `/members/${mid}`, tok.elder, { occupation: 'Teacher' })).status === 200);
+    check('Elder cannot delete members', denied((await call('DELETE', `/members/${mid}`, tok.elder)).status));
+  }
+  check('Elder cannot see gifts', denied((await call('GET', '/contributions', tok.elder)).status));
+  check('Elder cannot create accounts', denied((await call('POST', '/users', tok.elder, { email: `el.${tag}@roles.test`, password, firstName: 'E', lastName: 'L', role: 'MEMBER', communityId: C.id })).status));
+
+  const sub = await call('POST', '/parishes', admin, { name: `Sub-parish ${tag}`, presbyteryId: P1.id, kind: 'sub_parish', parentParishId: A.id });
+  check('A sub-parish can be attached to a parish of the same presbytery', sub.status === 201, sub.status);
+  if (sub.status === 201) {
+    cleanup.push(['DELETE', `/parishes/${sub.data.id}`]);
+    check('A sub-parish cannot depend on a parish of another presbytery', (await call('PATCH', `/parishes/${sub.data.id}`, admin, { parentParishId: B.id })).status === 400);
+    check('Pastor cannot detach a sub-parish (presbytery decision)', denied((await call('PATCH', `/parishes/${sub.data.id}`, tok.pastor, { kind: 'parish' })).status));
+    // A fresh sign-in picks up the new sub-parish in the pastor's part of the church.
+    const pastorAgain = await login(`pastor.${tag}@roles.test`, password);
+    const subMember = await call('POST', '/members', pastorAgain, { ...newMember, parishId: sub.data.id });
+    check('Pastor can register members in their sub-parish', subMember.status === 201, subMember.status);
+    if (subMember.status === 201) cleanup.push(['DELETE', `/members/${subMember.data.id}`]);
+    const other2 = allMembers.find((m) => m.parishId === B.id);
+    check('Sub-parish does not widen the pastor beyond it', !other2 || denied((await call('GET', `/members/${other2.id}`, pastorAgain)).status));
+  }
+
+  const lc = await call('POST', '/local-churches', tok.pastor, { name: `Chapel ${tag}`, parishId: A.id });
+  check('Pastor can add a local church to their parish', lc.status === 201 && /-L\d\d$/.test(lc.data?.code ?? ''), `${lc.status} ${lc.data?.code ?? ''}`);
+  if (lc.status === 201) cleanup.push(['DELETE', `/local-churches/${lc.data.id}`]);
+  check('Pastor cannot add a local church to another parish', denied((await call('POST', '/local-churches', tok.pastor, { name: 'X', parishId: B.id })).status));
+  check('Community leader cannot add local churches', denied((await call('POST', '/local-churches', tok.leader, { name: 'X', parishId: A.id })).status));
+  if (lc.status === 201) {
+    const otherLc = await call('POST', '/local-churches', admin, { name: `Far chapel ${tag}`, parishId: B.id });
+    if (otherLc.status === 201) cleanup.push(['DELETE', `/local-churches/${otherLc.data.id}`]);
+    check('A community cannot join a local church of another parish', (await call('PATCH', `/communities/${C.id}`, admin, { localChurchId: otherLc.data?.id })).status === 400);
+  }
 
   // ---- Money: who records, who approves ----
   const exp = { category: 'supplies', description: `Role check ${tag}`, amount: 1000, date: new Date().toISOString().slice(0, 10), parishId: A.id };

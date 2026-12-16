@@ -75,7 +75,9 @@ export class AccessScopeService {
     }
     if (level === AccessLevel.PARISH) {
       const parish = await this.parishRepo.findOne({ where: { id: unitId }, select: ['id', 'presbyteryId'] });
-      return { all: false, level, presbyteryId: parish?.presbyteryId, parishIds: parish ? [parish.id] : [] };
+      // A parish's team also looks after the missionary sub-parishes that depend on it.
+      const subs = parish ? await this.parishRepo.find({ where: { parentParishId: parish.id }, select: ['id'] }) : [];
+      return { all: false, level, presbyteryId: parish?.presbyteryId, parishIds: parish ? [parish.id, ...subs.map((s) => s.id)] : [] };
     }
     const community = await this.communityRepo.findOne({ where: { id: unitId }, select: ['id', 'parishId'] });
     if (!community) return { all: false, level, parishIds: [] };

@@ -1,4 +1,5 @@
-import { IsString, IsOptional, IsEmail, IsBoolean, IsDateString, IsArray } from 'class-validator';
+import { IsString, IsOptional, IsEmail, IsBoolean, IsDateString, IsArray, IsEnum, IsUUID } from 'class-validator';
+import { ParishKind } from '../../entities/parish.entity';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateParishDto {
@@ -19,6 +20,16 @@ export class CreateParishDto {
     @ApiProperty({ description: 'Presbytery ID' })
     @IsString()
     presbyteryId: string;
+
+    @ApiPropertyOptional({ enum: ParishKind, description: 'Full parish or missionary sub-parish' })
+    @IsOptional()
+    @IsEnum(ParishKind)
+    kind?: ParishKind;
+
+    @ApiPropertyOptional({ description: 'For a sub-parish: its mother parish' })
+    @IsOptional()
+    @IsUUID()
+    parentParishId?: string | null;
 
     @ApiPropertyOptional({ description: 'Location' })
     @IsOptional()

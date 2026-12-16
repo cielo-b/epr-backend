@@ -132,6 +132,17 @@ export const MESSAGES: Msg[] = [
   // ── Chat
   { en: 'Conversation not found', say: 'Conversation not found.', fr: 'Conversation introuvable.', rw: 'Ikiganiro ntikibonetse.' },
   { en: 'Message not found', say: 'Message not found.', fr: 'Message introuvable.', rw: 'Ubutumwa ntibubonetse.' },
+  // ── Sub-parishes and local churches
+  { en: 'Choose the parish this sub-parish depends on', say: 'Choose the parish this sub-parish depends on.', fr: 'Choisissez la paroisse dont dépend cette sous-paroisse.', rw: 'Hitamo paruwasi iyi paruwasi ishamikiyeho.' },
+  { en: 'A sub-parish cannot depend on itself', say: 'A sub-parish cannot depend on itself.', fr: 'Une sous-paroisse ne peut pas dépendre d’elle-même.', rw: 'Paruwasi ishamikiye ntishobora kwishamikiraho ubwayo.' },
+  { en: 'The mother parish must be a full parish of the same presbytery', say: 'The mother parish must be a full parish of the same presbytery.', fr: 'La paroisse mère doit être une paroisse à part entière du même presbytère.', rw: 'Paruwasi nkuru igomba kuba paruwasi yuzuye yo mu rurembo rumwe.' },
+  { en: 'Only the presbytery or the Synod can change this', say: 'Only the presbytery or the Synod can change this.', fr: 'Seul le presbytère ou le Synode peut modifier ceci.', rw: 'Ururembo cyangwa Sinodi ni bo bonyine bashobora guhindura ibi.' },
+  { en: 'This parish has sub-parishes, so it cannot become one', say: 'This parish has sub-parishes of its own, so it cannot become a sub-parish.', fr: 'Cette paroisse a ses propres sous-paroisses : elle ne peut pas en devenir une.', rw: 'Iyi paruwasi ifite paruwasi ziyishamikiyeho, ntishobora kuba ishamikiye.' },
+  { en: 'This parish still has sub-parishes; attach them to another parish first', say: 'This parish still has sub-parishes. Attach them to another parish first.', fr: 'Cette paroisse a encore des sous-paroisses. Rattachez-les d’abord à une autre paroisse.', rw: 'Iyi paruwasi iracyafite paruwasi ziyishamikiyeho. Banza uzishamikire ku yindi paruwasi.' },
+  { en: 'Local church not found', say: 'This local church does not exist or is outside your part of the church.', fr: 'Cette église locale n’existe pas ou ne relève pas de votre ressort.', rw: 'Uru rusengero ntirubaho cyangwa ntiruri mu gice cyawe.' },
+  { en: 'Move this local church’s communities before moving it to another parish', say: 'Move this local church’s communities first, then move it to another parish.', fr: 'Déplacez d’abord les communautés de cette église locale, puis l’église elle-même.', rw: 'Banza wimure amatorero y’ibanze y’uru rusengero mbere yo kurwimurira muri indi paruwasi.' },
+  { en: 'This local church still has communities; attach them elsewhere first', say: 'This local church still has communities. Attach them elsewhere first.', fr: 'Cette église locale a encore des communautés. Rattachez-les ailleurs d’abord.', rw: 'Uru rusengero ruracyafite amatorero y’ibanze. Banza uyashyire ahandi.' },
+  { en: 'The local church must belong to the same parish', say: 'Choose a local church of the community’s own parish.', fr: 'Choisissez une église locale de la paroisse de la communauté.', rw: 'Hitamo urusengero rwo muri paruwasi y’itorero ry’ibanze.' },
   // ── Website
   { en: 'Website entry not found', say: 'This website item no longer exists.', fr: 'Cet élément du site n’existe plus.', rw: 'Iki gice cy’urubuga ntikikibaho.' },
   { en: 'Give a title in at least one language', say: 'Give a title in at least one language.', fr: 'Donnez un titre dans au moins une langue.', rw: 'Andika umutwe nibura mu rurimi rumwe.' },

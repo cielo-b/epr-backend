@@ -30,8 +30,9 @@ export class CommunitiesController {
     @Scope() scope: AccessScope, @List() list: ListQuery,
     @Query('parishId') parishId?: string,
     @Query('presbyteryId') presbyteryId?: string,
+    @Query('localChurchId') localChurchId?: string,
   ) {
-    return this.communitiesService.findAll(scope, { parishId, presbyteryId }, list);
+    return this.communitiesService.findAll(scope, { parishId, presbyteryId, localChurchId }, list);
   }
 
   @Get('search')

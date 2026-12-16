@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsBoolean, IsArray } from 'class-validator';
+import { IsString, IsOptional, IsBoolean, IsArray, IsUUID } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateCommunityDto {
@@ -19,6 +19,11 @@ export class CreateCommunityDto {
     @ApiProperty({ description: 'Parish ID' })
     @IsString()
     parishId: string;
+
+    @ApiPropertyOptional({ description: 'Local church (chapel) of the parish it belongs to' })
+    @IsOptional()
+    @IsUUID()
+    localChurchId?: string | null;
 
     @ApiPropertyOptional({ description: 'Location/Area' })
     @IsOptional()

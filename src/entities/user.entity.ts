@@ -46,6 +46,7 @@ export enum UserRole {
   REVEREND = 'REVEREND', // Ordained Reverend
   DEACON = 'DEACON', // Deacon
   EVANGELIST = 'EVANGELIST', // Evangelist
+  ELDER = 'ELDER', // Elder of the parish council (umukuru w’itorero)
 
   // GENERAL MEMBER
   MEMBER = 'MEMBER', // Regular church member

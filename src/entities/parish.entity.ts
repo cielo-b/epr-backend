@@ -11,6 +11,12 @@ import {
 import { Presbytery } from './presbytery.entity';
 import { Community } from './community.entity';
 
+/** A full parish, or a missionary sub-parish that still depends on a mother parish. */
+export enum ParishKind {
+    PARISH = 'parish',
+    SUB_PARISH = 'sub_parish',
+}
+
 @Entity('parishes')
 export class Parish {
     @PrimaryGeneratedColumn('uuid')
@@ -27,6 +33,13 @@ export class Parish {
 
     @Column()
     presbyteryId: string;
+
+    @Column({ type: 'enum', enum: ParishKind, default: ParishKind.PARISH })
+    kind: ParishKind;
+
+    /** For a sub-parish: the parish it depends on (same presbytery). */
+    @Column({ type: 'uuid', nullable: true })
+    parentParishId: string | null;
 
     @Column({ nullable: true })
     location: string;

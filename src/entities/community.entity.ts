@@ -79,6 +79,10 @@ export class Community {
     updatedAt: Date;
 
     // Relationships
+    /** The local church (chapel) the community belongs to, if the parish has several. */
+    @Column({ type: 'uuid', nullable: true })
+    localChurchId: string | null;
+
     @ManyToOne(() => Parish, (parish) => parish.communities)
     @JoinColumn({ name: 'parishId' })
     parish: Parish;
