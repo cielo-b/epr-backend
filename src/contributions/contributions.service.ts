@@ -51,7 +51,7 @@ export class ContributionsService {
   }
 
   /** RCT-202612-00001, sequence per month. */
-  private async generateReceiptNumber(date: Date): Promise<string> {
+  async generateReceiptNumber(date: Date): Promise<string> {
     const prefix = `RCT-${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}-`;
     let n = (await this.contributionRepository.createQueryBuilder('c').where('c.receiptNumber LIKE :p', { p: `${prefix}%` }).getCount()) + 1;
     for (;;) {

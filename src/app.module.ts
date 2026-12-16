@@ -47,6 +47,11 @@ import { LocalChurchesModule } from './local-churches/local-churches.module';
 import { SelfServiceModule } from './self-service/self-service.module';
 import { ReportsModule } from './reports/reports.module';
 import { DriveModule } from './drive/drive.module';
+import { PaymentsModule } from './payments/payments.module';
+import { FinanceModule } from './finance/finance.module';
+import { PaymentRequest } from './entities/payment-request.entity';
+import { Budget, BudgetLine } from './entities/budget.entity';
+import { Remittance } from './entities/remittance.entity';
 import { DriveItem } from './entities/drive-item.entity';
 import { DriveShare } from './entities/drive-share.entity';
 import { LocalChurch } from './entities/local-church.entity';
@@ -100,6 +105,10 @@ import { PermissionGuard } from './common/guards/permission.guard';
           LocalChurch,
           DriveItem,
           DriveShare,
+          PaymentRequest,
+          Budget,
+          BudgetLine,
+          Remittance,
           WebMessage,
         ],
         // Auto-sync keeps the schema in step with the entities. Turn it off (DB_SYNCHRONIZE=false)
@@ -136,6 +145,8 @@ import { PermissionGuard } from './common/guards/permission.guard';
     SelfServiceModule,
     ReportsModule,
     DriveModule,
+    PaymentsModule,
+    FinanceModule,
   ],
   providers: [
     // Every route needs a valid login unless marked @Public(), then passes the

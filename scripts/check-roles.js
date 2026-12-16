@@ -194,7 +194,80 @@ async function main() {
     check('Elder cannot give sign-ins', denied((await call('POST', `/members/${mid}/account`, tok.elder, {})).status));
     const far = allMembers.find((m) => m.parishId === B.id);
     if (far) check('Pastor cannot give a sign-in to a member of another parish', [403, 404].includes((await call('POST', `/members/${far.id}/account`, tok.pastor, {})).status));
+    // Giving by phone (test provider: numbers ending in 9 are declined).
+    const wait = async (id) => {
+      for (let i = 0; i < 20; i++) {
+        const s = await call('GET', `/me/member/give/${id}`, tok.member);
+        if (s.data?.status !== 'pending') return s.data;
+        await new Promise((r) => setTimeout(r, 750));
+      }
+      return null;
+    };
+    const give = await call('POST', '/me/member/give', tok.member, { amount: 1500, type: 'offering', phone: '0788 123 456' });
+    check('Member can give from their phone', give.status === 201 && give.data?.status === 'pending', give.status);
+    if (give.data?.id) {
+      const done = await wait(give.data.id);
+      check('An approved payment becomes a gift with a receipt', done?.status === 'succeeded' && !!done?.receiptNumber, done?.status);
+      if (done?.contributionId) {
+        cleanup.push(['DELETE', `/contributions/${done.contributionId}`]);
+        const g = await call('GET', `/contributions/${done.contributionId}`, tok.accountant);
+        check('The gift lands in the member’s parish books as mobile money', g.status === 200 && g.data.paymentMethod === 'mobile_money' && g.data.parishId === A.id && g.data.memberId === mid);
+      }
+      check('Others cannot follow someone’s payment', (await call('GET', `/me/member/give/${give.data.id}`, tok.pastor)).status === 404);
+    }
+    const declined = await call('POST', '/me/member/give', tok.member, { amount: 1500, type: 'offering', phone: '0788123459' });
+    if (declined.data?.id) check('A declined payment records no gift', (await wait(declined.data.id))?.status === 'failed');
+    check('A wrong phone number is refused', (await call('POST', '/me/member/give', tok.member, { amount: 1500, type: 'offering', phone: '12345' })).status === 400);
+    check('Elder cannot see mobile money payments', denied((await call('GET', '/payments', tok.elder)).status));
     await call('PATCH', `/users/${accounts.member.id}`, admin, { memberId: null });
+  }
+  check('Accounts without a member link cannot give from My church', (await call('POST', '/me/member/give', tok.pastor, { amount: 1500, type: 'offering', phone: '0788123456' })).status === 400);
+
+  // ---- Budgets ----
+  {
+    const year = new Date().getFullYear() + 1;
+    const lines = [
+      { direction: 'income', category: 'tithe', amount: 2000000 },
+      { direction: 'expense', category: 'salaries', amount: 1200000 },
+    ];
+    const saved = await call('PUT', '/budgets', tok.accountant, { year, parishId: A.id, lines });
+    check('Parish accountant can draft the parish budget', saved.status === 200 && saved.data?.budget?.status === 'draft', saved.status);
+    const bid = saved.data?.budget?.id;
+    if (bid) cleanup.push(['DELETE', `/budgets/${bid}`]);
+    check('A budget line must be a known kind', (await call('PUT', '/budgets', tok.accountant, { year, parishId: A.id, lines: [{ direction: 'income', category: 'salaries', amount: 1 }] })).status === 400);
+    check('Parish accountant cannot budget another parish', denied((await call('PUT', '/budgets', tok.accountant, { year, parishId: B.id, lines })).status));
+    check('Parish accountant cannot budget the presbytery office', denied((await call('PUT', '/budgets', tok.accountant, { year, presbyteryId: P1.id, lines })).status));
+    if (bid) {
+      check('Parish accountant cannot approve a budget', denied((await call('POST', `/budgets/${bid}/approve`, tok.accountant)).status));
+      const ok = await call('POST', `/budgets/${bid}/approve`, tok.pastor);
+      check('Pastor approves the parish budget', ok.status === 201 && ok.data?.budget?.status === 'approved', ok.status);
+      check('Parish accountant cannot delete an approved budget', denied((await call('DELETE', `/budgets/${bid}`, tok.accountant)).status));
+    }
+    const ov = await call('GET', `/budgets/overview?year=${year}`, tok.moderator);
+    const rows = ov.data || [];
+    check('Moderator sees the budgets of their presbytery only', ov.status === 200 && rows.some((r) => r.parishId === A.id && r.status === 'approved') && !rows.some((r) => r.parishId === B.id) && !rows.some((r) => r.kind === 'synod'));
+    check('Elder cannot see budgets', denied((await call('GET', `/budgets/overview?year=${year}`, tok.elder)).status));
+  }
+
+  // ---- Remittances ----
+  {
+    const now = new Date();
+    const rem = { parishId: A.id, year: now.getFullYear(), month: now.getMonth() + 1, amount: 5000, method: 'mobile_money', sentDate: now.toISOString().slice(0, 10) };
+    const sent = await call('POST', '/remittances', tok.accountant, rem);
+    check('Parish accountant records the share sent to the presbytery', sent.status === 201, sent.status);
+    const rid = sent.data?.id;
+    if (rid) cleanup.push(['DELETE', `/remittances/${rid}`]);
+    check('Parish accountant cannot record for another parish', denied((await call('POST', '/remittances', tok.accountant, { ...rem, parishId: B.id })).status));
+    check('Pastor cannot record a presbytery’s remittance', denied((await call('POST', '/remittances', tok.pastor, { ...rem, parishId: undefined, presbyteryId: P1.id })).status));
+    if (rid) {
+      check('The sending parish cannot confirm its own remittance', denied((await call('POST', `/remittances/${rid}/confirm`, tok.accountant)).status));
+      const st = await call('GET', `/remittances?year=${rem.year}&month=${rem.month}`, tok.presbyteryAccountant);
+      const rowA = (st.data?.parishes || []).find((p) => p.id === A.id);
+      check('The presbytery sees what each parish owes and sent', st.status === 200 && rowA && rowA.sent >= 5000 && rowA.waiting >= 1);
+      check('The presbytery confirms it received the money', (await call('POST', `/remittances/${rid}/confirm`, tok.presbyteryAccountant)).status === 201);
+      check('A confirmed remittance cannot be withdrawn by the parish', denied((await call('DELETE', `/remittances/${rid}`, tok.accountant)).status));
+    }
+    check('Only the Synod sets the shares', denied((await call('PUT', '/remittances/rates', tok.presbyteryAccountant, { parishRate: 50, presbyteryRate: 50, kinds: ['tithe'] })).status));
   }
 
   // ---- Leaders are accounts ----
