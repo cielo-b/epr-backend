@@ -14,6 +14,7 @@ export enum PermissionResource {
     SETTINGS = 'SETTINGS',
     AUDIT_LOGS = 'AUDIT_LOGS',
     USERS = 'USERS',
+    WEBSITE = 'WEBSITE',
 }
 
 export enum PermissionAction {

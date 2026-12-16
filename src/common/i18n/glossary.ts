@@ -45,5 +45,6 @@ export const VALUES: Record<string, Tri> = {
   SETTINGS: { en: 'settings', fr: 'les paramètres', rw: 'igenamiterere' },
   AUDIT_LOGS: { en: 'the activity log', fr: 'le journal d’activité', rw: 'amateka y’ibikorwa' },
   USERS: { en: 'users', fr: 'les utilisateurs', rw: 'abakoresha sisitemu' },
+  WEBSITE: { en: 'the website', fr: 'le site web', rw: 'urubuga' },
   ...Object.fromEntries(Object.entries(CHURCH).map(([k, v]) => [k, v])),
 };

@@ -132,6 +132,16 @@ export const MESSAGES: Msg[] = [
   // ── Chat
   { en: 'Conversation not found', say: 'Conversation not found.', fr: 'Conversation introuvable.', rw: 'Ikiganiro ntikibonetse.' },
   { en: 'Message not found', say: 'Message not found.', fr: 'Message introuvable.', rw: 'Ubutumwa ntibubonetse.' },
+  // ── Website
+  { en: 'Website entry not found', say: 'This website item no longer exists.', fr: 'Cet élément du site n’existe plus.', rw: 'Iki gice cy’urubuga ntikikibaho.' },
+  { en: 'Give a title in at least one language', say: 'Give a title in at least one language.', fr: 'Donnez un titre dans au moins une langue.', rw: 'Andika umutwe nibura mu rurimi rumwe.' },
+  { en: 'This page was already imported', say: 'This page was already imported.', fr: 'Cette page a déjà été importée.', rw: 'Uru rupapuro rwari rwarinjijwe.' },
+  { en: 'Page not found', say: 'This page does not exist.', fr: 'Cette page n’existe pas.', rw: 'Uru rupapuro ntirubaho.' },
+  { en: 'Use an uploaded picture or an https address', say: 'Use a picture you uploaded, or an address that starts with https://.', fr: 'Utilisez une image téléversée ou une adresse qui commence par https://.', rw: 'Koresha ifoto washyizeho cyangwa aderesi itangirwa na https://.' },
+  { en: 'Enter a web address that starts with https://', say: 'Enter a web address that starts with https://.', fr: 'Saisissez une adresse web qui commence par https://.', rw: 'Andika aderesi y’urubuga itangirwa na https://.' },
+  { en: 'Enter a valid email address', say: 'Enter a valid email address.', fr: 'Saisissez une adresse e-mail valide.', rw: 'Andika imeri yuzuye neza.' },
+  { en: 'Only JPEG, PNG, WebP or PDF files', say: 'Only JPEG, PNG, WebP or PDF files can be uploaded.', fr: 'Seuls les fichiers JPEG, PNG, WebP ou PDF sont acceptés.', rw: 'Hemewe amadosiye ya JPEG, PNG, WebP cyangwa PDF gusa.' },
+  { en: 'Choose a file', say: 'Choose a file to upload.', fr: 'Choisissez un fichier à téléverser.', rw: 'Hitamo idosiye yo gushyiraho.' },
   { en: 'You can only edit your own messages', say: 'You can only change your own messages.', fr: 'Vous ne pouvez modifier que vos propres messages.', rw: 'Ushobora guhindura ubutumwa bwawe gusa.' },
   { en: 'You can only delete your own messages', say: 'You can only delete your own messages.', fr: 'Vous ne pouvez supprimer que vos propres messages.', rw: 'Ushobora gusiba ubutumwa bwawe gusa.' },
   { en: 'Invalid conversation', say: 'This conversation is not valid.', fr: 'Conversation invalide.', rw: 'Ikiganiro si cyo.' },

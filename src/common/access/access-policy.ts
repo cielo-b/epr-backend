@@ -126,7 +126,8 @@ export const ROLE_GRANTS: Record<UserRole, Grants> = {
   [UserRole.CHURCH_VICE_PRESIDENT]: SYNOD_LEADER,
   [UserRole.CHURCH_SECRETARY]: { ...SYNOD_LEADER, [R.EXPENSES]: [...FULL, A.ASSIGN] },
   [UserRole.CHURCH_ACCOUNTANT]: accountant({ ...REGISTER_VIEW, [R.AUDIT_LOGS]: VIEW }),
-  [UserRole.CHURCH_WORKER]: { ...REGISTER_VIEW, [R.CONTRIBUTIONS]: VIEW, [R.EXPENSES]: VIEW },
+  // A Synod worker may be the communications officer: they keep the public website.
+  [UserRole.CHURCH_WORKER]: { ...REGISTER_VIEW, [R.CONTRIBUTIONS]: VIEW, [R.EXPENSES]: VIEW, [R.WEBSITE]: [...EDIT, A.UPLOAD] },
 
   [UserRole.PRESBYTERY_MODERATOR]: PRESBYTERY_LEADER,
   [UserRole.PRESBYTERY_VICE_MODERATOR]: PRESBYTERY_LEADER,

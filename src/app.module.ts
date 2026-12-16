@@ -42,6 +42,9 @@ import { AuditLog } from './entities/audit-log.entity';
 import { Setting } from './entities/setting.entity';
 import { CustomRole } from './entities/custom-role.entity';
 import { RolesModule } from './roles/roles.module';
+import { WebsiteModule } from './website/website.module';
+import { WebEntry } from './entities/web-entry.entity';
+import { WebMessage } from './entities/web-message.entity';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { I18nExceptionFilter } from './common/filters/i18n-exception.filter';
 import { validateEnv } from './common/config/env.validation';
@@ -86,6 +89,8 @@ import { PermissionGuard } from './common/guards/permission.guard';
           Setting,
           AuditLog,
           CustomRole,
+          WebEntry,
+          WebMessage,
         ],
         // Auto-sync keeps the schema in step with the entities. Turn it off (DB_SYNCHRONIZE=false)
         // once the schema is managed by migrations; always back up before deploying entity changes.
@@ -116,6 +121,7 @@ import { PermissionGuard } from './common/guards/permission.guard';
     AuditModule,
     ImportExportModule,
     RolesModule,
+    WebsiteModule,
   ],
   providers: [
     // Every route needs a valid login unless marked @Public(), then passes the
