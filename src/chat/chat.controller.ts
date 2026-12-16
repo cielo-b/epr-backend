@@ -16,6 +16,7 @@ import { UpdateConversationDto } from './dto/update-conversation.dto';
 import { AddParticipantsDto } from './dto/add-participants.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { User } from '../entities/user.entity';
+import { dataPath } from '../common/paths';
 
 class UpdateMessageDto {
   @IsString()
@@ -24,7 +25,7 @@ class UpdateMessageDto {
   content: string;
 }
 
-const uploadDir = path.join(process.cwd(), 'uploads', 'chats');
+const uploadDir = dataPath('uploads', 'chats');
 fs.mkdirSync(uploadDir, { recursive: true });
 
 /** Allowed attachment types and the extension they are saved with (never the client's own name). */

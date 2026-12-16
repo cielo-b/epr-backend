@@ -32,8 +32,9 @@ import { AccessScope } from '../common/access/access-scope.service';
 import { User, UserRole } from '../entities/user.entity';
 import { PermissionAction as A, PermissionResource as R } from '../entities/user-permission.entity';
 import { ApiList, List, ListQuery } from '../common/dto/paging';
+import { dataPath } from '../common/paths';
 
-const uploadDir = path.join(process.cwd(), 'uploads', 'avatars');
+const uploadDir = dataPath('uploads', 'avatars');
 fs.mkdirSync(uploadDir, { recursive: true });
 
 const IMAGE_TYPES: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };

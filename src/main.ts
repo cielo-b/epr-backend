@@ -3,9 +3,9 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
-import { join } from 'path';
 import { AppModule } from './app.module';
 import { corsOrigins } from './common/config/cors';
+import { dataPath } from './common/paths';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -24,7 +24,7 @@ async function bootstrap() {
   );
 
   // Avatars and chat attachments (random, unguessable names). Receipts are private and not served here.
-  app.useStaticAssets(join(process.cwd(), 'uploads'), {
+  app.useStaticAssets(dataPath('uploads'), {
     prefix: '/uploads/',
     dotfiles: 'deny',
     index: false,

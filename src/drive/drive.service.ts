@@ -13,8 +13,9 @@ import { AccessScope, AccessScopeService } from '../common/access/access-scope.s
 import { PeopleService } from '../users/people.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateFolderDto, ShareDto, UpdateItemDto } from './dto/drive.dto';
+import { dataPath } from '../common/paths';
 
-export const DRIVE_DIR = path.join(process.env.STORAGE_DIR || path.join(process.cwd(), 'storage'), 'drive');
+export const DRIVE_DIR = path.join(process.env.STORAGE_DIR || dataPath('storage'), 'drive');
 export const MAX_FILE_MB = Number(process.env.DRIVE_MAX_FILE_MB) || 50;
 const QUOTA_MB = Number(process.env.DRIVE_QUOTA_MB) || 2048;
 

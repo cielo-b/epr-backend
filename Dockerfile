@@ -12,19 +12,19 @@ COPY src ./src
 RUN pnpm build && pnpm prune --prod --ignore-scripts
 
 FROM node:20-alpine
-ENV NODE_ENV=production PORT=4000 STORAGE_DIR=/app/storage
+# Uploaded files all live under DATA_DIR: keep that one folder across deploys and in backups.
+ENV NODE_ENV=production PORT=4000 DATA_DIR=/app/data
 WORKDIR /app
 RUN apk add --no-cache tini \
- && mkdir -p storage uploads private-uploads public \
- && chown -R node:node storage uploads private-uploads
+ && mkdir -p data/storage data/uploads data/private-uploads public \
+ && chown -R node:node data
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json ./
 COPY --chown=node:node public ./public
 USER node
 EXPOSE 4000
-# Files people upload: keep these on volumes and in backups.
-VOLUME ["/app/storage", "/app/uploads", "/app/private-uploads"]
+VOLUME ["/app/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD wget -qO- http://127.0.0.1:4000/api/health >/dev/null || exit 1
 ENTRYPOINT ["/sbin/tini", "--"]
 # Pending migrations run at start-up (DB_MIGRATE_ON_START, default on).

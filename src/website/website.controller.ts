@@ -16,8 +16,9 @@ import { ApiList, List, ListQuery } from '../common/dto/paging';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { User } from '../entities/user.entity';
+import { dataPath } from '../common/paths';
 
-const uploadDir = path.join(process.cwd(), 'uploads', 'website');
+const uploadDir = dataPath('uploads', 'website');
 fs.mkdirSync(uploadDir, { recursive: true });
 const IMAGE_TYPES: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const DOC_TYPES: Record<string, string> = { ...IMAGE_TYPES, 'application/pdf': '.pdf' };

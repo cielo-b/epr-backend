@@ -11,9 +11,10 @@ import { PayExpenseDto } from './dto/expense-actions.dto';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
 import { AccessLevel } from '../common/access/access-policy';
 import { ListQuery, list, search } from '../common/dto/paging';
+import { dataPath } from '../common/paths';
 
 /** Receipts are private: kept outside the publicly served /uploads folder. */
-export const RECEIPT_DIR = path.join(process.cwd(), 'private-uploads', 'receipts');
+export const RECEIPT_DIR = dataPath('private-uploads', 'receipts');
 
 export interface ExpenseFilters extends ListQuery {
   parishId?: string;
