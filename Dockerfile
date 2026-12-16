@@ -25,7 +25,7 @@ COPY --chown=node:node public ./public
 USER node
 EXPOSE 4000
 VOLUME ["/app/data"]
-HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD wget -qO- http://127.0.0.1:4000/api/health >/dev/null || exit 1
+HEALTHCHECK --interval=10s --timeout=5s --start-period=90s --retries=3 CMD wget -qO- http://127.0.0.1:4000/api/health >/dev/null || exit 1
 ENTRYPOINT ["/sbin/tini", "--"]
 # Pending migrations run at start-up (DB_MIGRATE_ON_START, default on).
 CMD ["node", "dist/main.js"]
