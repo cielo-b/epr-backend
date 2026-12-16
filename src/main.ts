@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { corsOrigins } from './common/config/cors';
 import { dataPath } from './common/paths';
+import { clientIpMiddleware } from './common/client-ip';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -15,6 +16,8 @@ async function bootstrap() {
   const trustProxy = process.env.TRUST_PROXY ?? '1';
   app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
   app.disable('x-powered-by');
+  // When the host's proxy names the visitor in its own header (CLIENT_IP_HEADER), use that.
+  app.use(clientIpMiddleware());
 
   app.use(
     helmet({
@@ -23,7 +26,9 @@ async function bootstrap() {
     }),
   );
 
-  // Avatars and chat attachments (random, unguessable names). Receipts are private and not served here.
+  // Chat attachments are private: served only through signed links (GET /api/chat/files/:name).
+  app.use('/uploads/chats', (_req: unknown, res: { status: (n: number) => { end: () => void } }) => res.status(404).end());
+  // Avatars and website pictures (random, unguessable names). Receipts are private and not served here.
   app.useStaticAssets(dataPath('uploads'), {
     prefix: '/uploads/',
     dotfiles: 'deny',

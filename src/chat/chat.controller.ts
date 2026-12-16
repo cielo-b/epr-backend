@@ -1,12 +1,12 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors,
+  BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import { diskStorage } from 'multer';
+import type { Response } from 'express';
 import * as crypto from 'crypto';
-import * as fs from 'fs';
 import * as path from 'path';
 import { ChatService } from './chat.service';
 import { ChatGateway } from './chat.gateway';
@@ -16,7 +16,8 @@ import { UpdateConversationDto } from './dto/update-conversation.dto';
 import { AddParticipantsDto } from './dto/add-participants.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { User } from '../entities/user.entity';
-import { dataPath } from '../common/paths';
+import { CHAT_DIR, signedChatLink, verifiedChatFile } from './chat-files';
+import { Public } from '../common/decorators/public.decorator';
 
 class UpdateMessageDto {
   @IsString()
@@ -25,8 +26,7 @@ class UpdateMessageDto {
   content: string;
 }
 
-const uploadDir = dataPath('uploads', 'chats');
-fs.mkdirSync(uploadDir, { recursive: true });
+const uploadDir = CHAT_DIR;
 
 /** Allowed attachment types and the extension they are saved with (never the client's own name). */
 const ATTACHMENTS: Record<string, string> = {
@@ -64,7 +64,30 @@ export class ChatController {
   )
   uploadFile(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('No file uploaded');
-    return { url: `/uploads/chats/${file.filename}`, type: file.mimetype };
+    const url = `/uploads/chats/${file.filename}`;
+    return { url, link: signedChatLink(url), type: file.mimetype };
+  }
+
+  /**
+   * An attachment, through the signed link the API puts on each message (attachmentLink).
+   * Needs no sign-in, because images are shown with <img>; the signature expires instead.
+   */
+  @Public()
+  @Get('files/:name')
+  file(@Param('name') name: string, @Query('exp') exp: string, @Query('sig') sig: string, @Res() res: Response) {
+    const file = verifiedChatFile(name, exp, sig);
+    if (!file) throw new NotFoundException('File not found');
+    const ext = path.extname(name).toLowerCase();
+    const type = Object.entries(ATTACHMENTS).find(([, e]) => e === ext)?.[0] ?? 'application/octet-stream';
+    const inline = /^(image\/|audio\/|application\/pdf)/.test(type);
+    res.set({
+      'Content-Type': type,
+      'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${name}"`,
+      'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'",
+    });
+    res.sendFile(file);
   }
 
   @Post('conversations')

@@ -1,0 +1,13 @@
+# Read by pnpm 10+ (local machines). pnpm 9, used in the Dockerfile, reads the same settings
+# from the "pnpm" field of package.json: keep the two identical.
+overrides:
+  'body-parser@1': 1.20.9
+  'ws@8': 8.23.2
+  'engine.io@6': 6.6.13
+  'path-to-regexp@0.1': 0.1.13
+  'multer@2': 2.5.0
+  'socket.io-parser@4': 4.2.7
+  'proxy-addr@2': 2.0.8
+  'lodash@4': 4.18.1
+  'tmp@0.2': 0.2.7
+  'js-yaml@4': 4.3.3

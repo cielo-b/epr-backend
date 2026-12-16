@@ -178,6 +178,31 @@ export function roleAllows(
 }
 
 /** Roles a user may hand out: never above their own level, never SUPERADMIN. */
+/**
+ * Rank of an office within its level: the head of a unit above the deputies and secretaries,
+ * and they above everyone else. Used so that nobody can manage a peer or a superior at the
+ * same level (a secretary cannot change the president's email and reset their password).
+ */
+const OFFICE_RANK: Partial<Record<UserRole, number>> = {
+  [UserRole.CHURCH_PRESIDENT]: 3,
+  [UserRole.PRESBYTERY_MODERATOR]: 3,
+  [UserRole.PARISH_PASTOR]: 3,
+  [UserRole.COMMUNITY_LEADER]: 3,
+  [UserRole.CHURCH_VICE_PRESIDENT]: 2,
+  [UserRole.CHURCH_SECRETARY]: 2,
+  [UserRole.PRESBYTERY_VICE_MODERATOR]: 2,
+  [UserRole.PRESBYTERY_SECRETARY]: 2,
+  [UserRole.PARISH_VICE_PASTOR]: 2,
+  [UserRole.PARISH_SECRETARY]: 2,
+  [UserRole.COMMUNITY_ASSISTANT]: 2,
+  [UserRole.MEMBER]: 0,
+};
+const rankOf = (role: UserRole) => OFFICE_RANK[role] ?? 1;
+
+/**
+ * Whether someone in `actorRole` may give `targetRole`, or manage (edit, deactivate, delete)
+ * an account that has it: a higher level of the church, or a higher office at the same level.
+ */
 export function canAssignRole(actorRole: UserRole, targetRole: UserRole): boolean {
   if (targetRole === UserRole.SUPERADMIN) return false;
   if (actorRole === UserRole.SUPERADMIN) return true;
@@ -188,5 +213,8 @@ export function canAssignRole(actorRole: UserRole, targetRole: UserRole): boolea
     AccessLevel.PARISH,
     AccessLevel.COMMUNITY,
   ];
-  return order.indexOf(ROLE_LEVEL[targetRole]) >= order.indexOf(ROLE_LEVEL[actorRole]);
+  const actorLevel = order.indexOf(ROLE_LEVEL[actorRole]);
+  const targetLevel = order.indexOf(ROLE_LEVEL[targetRole]);
+  if (targetLevel !== actorLevel) return targetLevel > actorLevel;
+  return rankOf(actorRole) > rankOf(targetRole);
 }

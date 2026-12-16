@@ -1,4 +1,7 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn, UpdateDateColumn } from 'typeorm';
+import {
+    AfterInsert, AfterLoad, AfterUpdate, Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn,
+} from 'typeorm';
+import { signedChatLink } from '../chat-files';
 import { User } from '../../entities/user.entity';
 import { Conversation } from './conversation.entity';
 
@@ -23,6 +26,16 @@ export class Message {
 
     @Column({ nullable: true })
     attachmentType: string; // 'image', 'file', etc.
+
+    /** A signed link to the attachment for whoever is sent this message (not stored). */
+    attachmentLink?: string | null;
+
+    @AfterLoad()
+    @AfterInsert()
+    @AfterUpdate()
+    addAttachmentLink() {
+        this.attachmentLink = signedChatLink(this.attachmentUrl);
+    }
 
     @Column({ default: false })
     isDeleted: boolean;

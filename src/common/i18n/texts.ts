@@ -35,6 +35,20 @@ export const EMAIL = {
       rw: 'Niba atari wowe wabisabye, wirengagize iyi meyili: ijambo ry’ibanga ryawe ntirihinduka.',
     } as Tri,
   },
+  emailChanged: {
+    subject: { en: 'The email address of your EPR account was changed', fr: 'L’adresse e-mail de votre compte EPR a été modifiée', rw: 'Imeyili ya konti yawe ya EPR yahinduwe' } as Tri,
+    heading: { en: 'Your sign-in email was changed', fr: 'Votre adresse de connexion a été modifiée', rw: 'Imeyili winjiriraho yahinduwe' } as Tri,
+    body: {
+      en: '{actor} changed the email address of your EPR account to {email}. From now on you sign in with that address, and password reset links go there.',
+      fr: '{actor} a remplacé l’adresse e-mail de votre compte EPR par {email}. Vous vous connectez désormais avec cette adresse, et les liens de réinitialisation du mot de passe y sont envoyés.',
+      rw: '{actor} yahinduye imeyili ya konti yawe ya EPR ayigira {email}. Guhera ubu winjira ukoresheje iyo meyili, kandi imiyoboro yo guhindura ijambo ry’ibanga ni yo yoherezwaho.',
+    } as Tri,
+    warn: {
+      en: 'If you did not expect this, contact the General Secretariat or your system administrator straight away.',
+      fr: 'Si vous ne vous y attendiez pas, contactez immédiatement le Secrétariat général ou l’administrateur du système.',
+      rw: 'Niba utari ubyiteze, hamagara ako kanya Ubunyamabanga Bukuru cyangwa ushinzwe sisitemu.',
+    } as Tri,
+  },
   footer: {
     address: { en: 'Head office: Kigali, Rwanda', fr: 'Siège : Kigali, Rwanda', rw: 'Icyicaro gikuru: Kigali, mu Rwanda' } as Tri,
     automated: {

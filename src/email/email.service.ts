@@ -129,6 +129,19 @@ export class EmailService {
         await this.sendEmail(email, tri(t.subject, lang), `${tri(t.body, lang)}\n\n${link}`, this.resetBody(link, lang, firstName), lang, tri(t.body, lang));
     }
 
+    /** Tells the old address that someone else moved the account to a new one. */
+    async sendEmailChangedNotice(oldEmail: string, newEmail: string, actorName: string, firstName: string, lang: Lang = defaultLang()) {
+        const t = EMAIL.emailChanged;
+        const body = tri(t.body, lang).replace('{actor}', actorName).replace('{email}', newEmail);
+        const html = [
+            heading(tri(t.heading, lang)),
+            para(esc(tri(EMAIL.hello, lang).replace('{name}', firstName))),
+            para(esc(body)),
+            para(tri(t.warn, lang)),
+        ].join('');
+        await this.sendEmail(oldEmail, tri(t.subject, lang), `${body}\n\n${tri(t.warn, lang)}`, html, lang, body);
+    }
+
     async sendNotificationEmail(email: string, title: string, message: string, lang: Lang = defaultLang()) {
         await this.sendEmail(email, title, message, this.notificationBody(title, message, lang), lang, message);
     }

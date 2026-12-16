@@ -61,7 +61,7 @@ export class UsersService {
   private async assertAssignable(actor: User, scope: AccessScope, dto: Partial<CreateUserDto>, target?: User) {
     const role = dto.role ?? target?.role;
     if (dto.role !== undefined && !canAssignRole(actor.role, dto.role)) {
-      throw new ForbiddenException('You cannot give a role above your own level');
+      throw new ForbiddenException('You cannot give a role at or above your own position');
     }
     if (dto.permissions !== undefined && actor.role !== UserRole.SUPERADMIN) {
       throw new ForbiddenException('Only the system administrator can grant individual permissions');
@@ -187,7 +187,7 @@ export class UsersService {
       throw new ForbiddenException('You cannot change your own role or deactivate yourself');
     }
     if (target.role !== UserRole.SUPERADMIN && !canAssignRole(actor.role, target.role)) {
-      throw new ForbiddenException('You cannot change a user above your own level');
+      throw new ForbiddenException('You cannot change a user at or above your own position');
     }
     if (dto.role === UserRole.SUPERADMIN) throw new ForbiddenException('Cannot promote to system administrator');
     await this.assertAssignable(actor, scope, dto, target);
@@ -199,6 +199,14 @@ export class UsersService {
       if (clash) throw new ConflictException('User with this email already exists');
     }
     if (Object.keys(data).length) await this.usersRepository.update(id, data);
+
+    // Someone else moved this account to a new address: tell the old one, so a takeover is noticed.
+    if (data.email && data.email !== target.email && target.id !== actor.id) {
+      const lang = target.preferredLanguage ?? undefined;
+      this.emailService
+        .sendEmailChangedNotice(target.email, data.email, `${actor.firstName} ${actor.lastName}`.trim(), target.firstName, lang)
+        .catch(() => undefined);
+    }
 
     if (permissions) {
       await this.userPermissionsRepository.delete({ userId: id });
@@ -215,7 +223,7 @@ export class UsersService {
     const target = await this.findOneScoped(id, scope);
     if (target.id === actor.id) throw new ForbiddenException('You cannot delete your own account');
     if (target.role === UserRole.SUPERADMIN) throw new ForbiddenException('Cannot delete the system administrator');
-    if (!canAssignRole(actor.role, target.role)) throw new ForbiddenException('You cannot delete a user above your own level');
+    if (!canAssignRole(actor.role, target.role)) throw new ForbiddenException('You cannot delete a user at or above your own position');
     await this.usersRepository.delete(id);
     return { message: 'User deleted successfully' };
   }
