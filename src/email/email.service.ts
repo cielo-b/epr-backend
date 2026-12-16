@@ -38,7 +38,13 @@ export class EmailService {
 
     async sendEmail(to: string, subject: string, text: string, html?: string, lang: Lang = defaultLang()) {
         if (!this.configService.get<string>('SMTP_HOST')) {
-            this.logger.log(`[Mock Email] To: ${to}, Subject: ${subject}`);
+            // No email server: outside production, print the text (and its link) so sign-up and
+            // password resets can still be finished by whoever runs the server.
+            if (this.configService.get<string>('NODE_ENV') === 'production') {
+                this.logger.warn(`No SMTP_HOST set: email to ${to} ("${subject}") was not sent`);
+            } else {
+                this.logger.log(`[Mock Email] To: ${to}, Subject: ${subject}\n${text}`);
+            }
             return;
         }
 

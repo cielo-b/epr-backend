@@ -18,7 +18,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: any) {
-    const user = await this.usersService.findOne(payload.sub);
+    // A deleted account ends the session (401), it is not a missing page (404).
+    const user = await this.usersService.findOne(payload.sub).catch(() => null);
     if (!user || !user.isActive) {
       throw new UnauthorizedException();
     }
