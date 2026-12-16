@@ -8,7 +8,6 @@ private-uploads
 !.env.example
 .git
 .github
-deploy
 docs
 *.log
 coverage

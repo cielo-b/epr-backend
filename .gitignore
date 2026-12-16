@@ -50,7 +50,4 @@ lerna-debug.log*
 # Document drive files
 /storage
 
-# Server backups (deploy/backup.sh)
-/deploy/backups/
-/deploy/*.log
 /email-previews/

@@ -1,4 +1,4 @@
-# EPR API. Build: docker build -t epr-api .   Run: see deploy/docker-compose.yml
+# EPR API. Build: docker build -t epr-api .
 # Install scripts are disabled: no dependency needs one (bcryptjs, pdfkit and exceljs are plain JS),
 # and running them is how compromised packages spread.
 
