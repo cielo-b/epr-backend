@@ -1,0 +1,14 @@
+node_modules
+dist
+storage
+uploads
+private-uploads
+.env
+.env.*
+!.env.example
+.git
+.github
+deploy
+docs
+*.log
+coverage

@@ -45,8 +45,21 @@ async function main() {
   adminToken = admin;
 
   // Two presbyteries, a parish in each, a community in the first parish.
-  const presbyteries = items((await call('GET', '/presbyteries', admin)).data);
-  const parishes = items((await call('GET', '/parishes', admin)).data);
+  // On an empty database (CI) they are created first and kept for later runs.
+  let presbyteries = items((await call('GET', '/presbyteries', admin)).data);
+  let parishes = items((await call('GET', '/parishes', admin)).data);
+  const withParish = presbyteries.filter((p) => parishes.some((x) => x.presbyteryId === p.id));
+  for (let i = withParish.length; i < 2; i++) {
+    const pr = await call('POST', '/presbyteries', admin, { name: `Test presbytery ${i + 1}` });
+    if (pr.status !== 201) throw new Error(`Could not create a test presbytery: ${pr.status}`);
+    const pa = await call('POST', '/parishes', admin, { name: `Test parish ${i + 1}`, presbyteryId: pr.data.id });
+    if (pa.status !== 201) throw new Error(`Could not create a test parish: ${pa.status}`);
+    if (i === 0) await call('POST', '/communities', admin, { name: 'Test community', parishId: pa.data.id });
+  }
+  if (withParish.length < 2) {
+    presbyteries = items((await call('GET', '/presbyteries', admin)).data);
+    parishes = items((await call('GET', '/parishes', admin)).data);
+  }
   const P1 = presbyteries.find((p) => parishes.some((x) => x.presbyteryId === p.id));
   const P2 = presbyteries.find((p) => p.id !== P1?.id && parishes.some((x) => x.presbyteryId === p.id));
   if (!P1 || !P2) throw new Error('Need two presbyteries that each have a parish.');
@@ -54,6 +67,18 @@ async function main() {
   const B = parishes.find((x) => x.presbyteryId === P2.id);
   const C = items((await call('GET', `/communities?parishId=${A.id}`, admin)).data)[0];
   if (!C) throw new Error(`Parish ${A.name} needs a community.`);
+  // Scope checks compare what each level sees, so both parishes need someone in them.
+  for (const [parish, community] of [[A, C], [B, null]]) {
+    const has = items((await call('GET', `/members?parishId=${parish.id}`, admin)).data).length;
+    if (!has) {
+      const r = await call('POST', '/members', admin, {
+        firstName: 'Test', lastName: `Member ${parish.name}`, gender: 'female', status: 'active',
+        dateOfBirth: '1985-05-05', membershipDate: '2015-01-01', baptismDate: '1986-01-01',
+        phone: '+250788000001', parishId: parish.id, ...(community ? { communityId: community.id } : {}),
+      });
+      if (r.status !== 201) throw new Error(`Could not create a test member: ${r.status} ${JSON.stringify(r.data)}`);
+    }
+  }
 
   // One throw-away account per role under test.
   const password = crypto.randomBytes(12).toString('base64url') + 'a1';

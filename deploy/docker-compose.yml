@@ -1,0 +1,93 @@
+# EPR on one server: database, API, church management app, public website, and Caddy for HTTPS.
+# Copy deploy/.env.example to deploy/.env, fill it in, then:  docker compose up -d
+# Images come from the registry (built by GitHub Actions); `docker compose build` builds them
+# locally instead, from the three repositories checked out side by side.
+
+name: epr
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: epr
+      POSTGRES_USER: epr
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U epr -d epr"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: ${REGISTRY:-ghcr.io/cielo-b}/epr-api:${API_TAG:-latest}
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgres://epr:${DB_PASSWORD}@db:5432/epr
+      TRUST_PROXY: "1"
+      FRONTEND_URL: https://${APP_DOMAIN}
+      CORS_ORIGINS: https://${APP_DOMAIN},https://${SITE_DOMAIN}
+      STORAGE_DIR: /app/storage
+    volumes:
+      - storage:/app/storage
+      - uploads:/app/uploads
+      - private-uploads:/app/private-uploads
+
+  web:
+    image: ${REGISTRY:-ghcr.io/cielo-b}/epr-web:${WEB_TAG:-latest}
+    build:
+      context: ../../epr-frontend
+      args:
+        NEXT_PUBLIC_API_URL: https://${APP_DOMAIN}/api
+        NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN}
+        NEXT_PUBLIC_DEFAULT_LANGUAGE: ${DEFAULT_LANGUAGE:-rw}
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+    restart: unless-stopped
+    depends_on: [api]
+
+  site:
+    image: ${REGISTRY:-ghcr.io/cielo-b}/epr-site:${SITE_TAG:-latest}
+    build:
+      context: ../../epr-website
+      args:
+        NEXT_PUBLIC_EPR_API_URL: https://${APP_DOMAIN}/api
+        NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN}
+        NEXT_PUBLIC_ADMIN_URL: https://${APP_DOMAIN}
+    restart: unless-stopped
+    environment:
+      EPR_API_URL: http://api:4000/api
+    depends_on: [api]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in deploy/.env}
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN in deploy/.env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [web, site, api]
+
+volumes:
+  db:
+  storage:
+  uploads:
+  private-uploads:
+  caddy-data:
+  caddy-config:

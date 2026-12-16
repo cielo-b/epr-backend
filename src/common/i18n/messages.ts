@@ -199,6 +199,7 @@ export const MESSAGES: Msg[] = [
   { en: 'Request not found', say: 'This request does not exist.', fr: 'Cette demande n’existe pas.', rw: 'Iki cyifuzo ntikibaho.' },
   { en: 'Write the answer given to the person before closing the request', say: 'Write the answer given to the person before closing the request.', fr: 'Rédigez la réponse donnée à la personne avant de clore la demande.', rw: 'Andika igisubizo cyahawe nyir’ugusaba mbere yo gufunga icyifuzo.' },
   { en: 'You already have an open request of this kind', say: 'You already have an open request of this kind. The parish will answer it first.', fr: 'Vous avez déjà une demande ouverte de ce type. La paroisse y répondra d’abord.', rw: 'Usanzwe ufite icyifuzo cy’ubu bwoko kitarasubizwa. Paruwasi izabanza kugisubiza.' },
+  { en: 'Database unavailable', say: 'The service cannot reach its database right now. Try again in a few minutes.', fr: 'Le service ne parvient pas à joindre sa base de données. Réessayez dans quelques minutes.', rw: 'Serivisi ntiri kugera ku bubiko bwayo bw’amakuru ubu. Ongera ugerageze mu minota mike.' },
   // ── Website
   { en: 'Website entry not found', say: 'This website item no longer exists.', fr: 'Cet élément du site n’existe plus.', rw: 'Iki gice cy’urubuga ntikikibaho.' },
   { en: 'Give a title in at least one language', say: 'Give a title in at least one language.', fr: 'Donnez un titre dans au moins une langue.', rw: 'Andika umutwe nibura mu rurimi rumwe.' },

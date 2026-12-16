@@ -1,0 +1,35 @@
+# HTTPS certificates are issued and renewed automatically for both names.
+{
+	email {$ACME_EMAIL}
+}
+
+# Church management app; the API and live updates share its address.
+{$APP_DOMAIN} {
+	encode zstd gzip
+	request_body /api/* {
+		max_size 60MB
+	}
+	@api path /api/* /uploads/* /socket.io/*
+	handle @api {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}
+
+# Public website.
+{$SITE_DOMAIN}, www.{$SITE_DOMAIN} {
+	encode zstd gzip
+	@www host www.{$SITE_DOMAIN}
+	redir @www https://{$SITE_DOMAIN}{uri} permanent
+	reverse_proxy site:3000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

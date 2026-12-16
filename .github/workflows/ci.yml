@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: epr_ci
+          POSTGRES_USER: epr
+          POSTGRES_PASSWORD: epr
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U epr -d epr_ci" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://epr:epr@localhost:5432/epr_ci
+      JWT_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+      SUPERADMIN_CREATION_KEY: ci-only-superadmin-key-0123456789
+      PORT: 4000
+      NODE_ENV: test
+      AUTH_RATE_LIMIT: "1000"
+      ADMIN_EMAIL: admin@ci.test
+      ADMIN_PASSWORD: Ci-Admin-Password-2026!
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install (no install scripts)
+        run: |
+          corepack enable && corepack prepare pnpm@9.15.9 --activate
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build
+        run: pnpm build
+      - name: Every message and field has French and Kinyarwanda text
+        run: node scripts/check-i18n.js
+      - name: Migrations build the schema from empty
+        run: pnpm migration:run
+      - name: Entities and migrations agree
+        run: pnpm migration:check
+      - name: Start the API
+        run: |
+          node dist/main.js > api.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:4000/api/health && break; sleep 2; done
+          curl -fs http://localhost:4000/api/health
+      - name: Create the first administrator
+        run: |
+          curl -fs -X POST http://localhost:4000/api/auth/create-superadmin \
+            -H 'Content-Type: application/json' \
+            -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\",\"firstName\":\"CI\",\"lastName\":\"Admin\",\"superadminCreationKey\":\"$SUPERADMIN_CREATION_KEY\"}" > /dev/null
+      - name: Roles and scopes
+        run: node scripts/check-roles.js
+      - name: API log
+        if: failure()
+        run: tail -200 api.log

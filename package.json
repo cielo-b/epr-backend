@@ -21,7 +21,11 @@
     "check:i18n": "nest build && node scripts/check-i18n.js",
     "check:roles": "node scripts/check-roles.js",
     "seed:website": "node scripts/seed-website.js",
-    "import:wordpress": "node scripts/import-wordpress.js"
+    "import:wordpress": "node scripts/import-wordpress.js",
+    "migration:run": "typeorm -d dist/database/data-source.js migration:run",
+    "migration:revert": "typeorm -d dist/database/data-source.js migration:revert",
+    "migration:generate": "typeorm -d dist/database/data-source.js migration:generate",
+    "migration:check": "typeorm -d dist/database/data-source.js migration:generate --check --dryrun src/database/migrations/Check"
   },
   "dependencies": {
     "@nestjs/common": "^10.3.0",
