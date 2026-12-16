@@ -215,6 +215,22 @@ async function main() {
     await call('PATCH', `/communities/${C.id}`, admin, { leaderId: null, leaderName: comm.leaderName ?? '', leaderEmail: comm.leaderEmail ?? null, leaderPhone: comm.leaderPhone ?? '' });
   }
 
+  // ---- Reports and downloads ----
+  {
+    const y = new Date().getFullYear();
+    const q = `from=${y}-01-01&to=${y}-12-31`;
+    check('Plain member cannot read the finance report', denied((await call('GET', `/reports/finance?${q}`, tok.member)).status));
+    check('Elder cannot read the finance report', denied((await call('GET', `/reports/finance?${q}`, tok.elder)).status));
+    const pf = await call('GET', `/reports/membership?${q}`, tok.pastor);
+    const names = (pf.data?.tables?.[0]?.rows || []).map((r) => r[0]);
+    check('Pastor’s membership report covers only their parish', pf.status === 200 && names.length >= 1 && names.every((n) => n === A.name || n.startsWith('Sub-parish')), names.join(', '));
+    const pdf = await fetch(`${API}/reports/membership?${q}&format=pdf`, { headers: { Authorization: `Bearer ${tok.pastor}` } });
+    check('Reports download as PDF', pdf.status === 200 && pdf.headers.get('content-type') === 'application/pdf');
+    check('A reversed period is refused', (await call('GET', `/reports/sacraments?from=${y}-12-31&to=${y}-01-01`, admin)).status === 400);
+    const anyGift = items((await call('GET', '/contributions', admin)).data)[0];
+    if (anyGift) check('Plain member cannot download someone’s receipt', denied((await call('GET', `/contributions/${anyGift.id}/receipt.pdf`, tok.member)).status));
+  }
+
   // ---- Money: who records, who approves ----
   const exp = { category: 'supplies', description: `Role check ${tag}`, amount: 1000, date: new Date().toISOString().slice(0, 10), parishId: A.id };
   const byAccountant = await call('POST', '/expenses', tok.accountant, exp);

@@ -10,13 +10,16 @@ import {
   Post,
   Query,
   Res,
+  Req,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { diskStorage } from 'multer';
-import { Response } from 'express';
+import { Request, Response } from 'express';
+import { paymentVoucher, sendFile } from '../common/documents/church-documents';
+import { langOfRequest } from '../common/i18n/lang';
 import * as crypto from 'crypto';
 import { ExpensesService, RECEIPT_DIR } from './expenses.service';
 import { CreateExpenseDto } from './dto/create-expense.dto';
@@ -132,6 +135,14 @@ export class ExpensesController {
   attachReceipt(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: Express.Multer.File, @Scope() scope: AccessScope) {
     if (!file) throw new BadRequestException('No file uploaded');
     return this.expensesService.attachReceipt(id, file.filename, scope);
+  }
+
+  @Get(':id/voucher.pdf')
+  @RequirePermission(R.EXPENSES, A.VIEW)
+  @ApiOperation({ summary: 'Payment voucher of one expense, as PDF' })
+  async voucherPdf(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope, @Req() req: Request, @Res() res: Response) {
+    const e = await this.expensesService.findOne(id, scope);
+    sendFile(res, await paymentVoucher(e, langOfRequest(req)), `voucher-${e.voucherNumber}.pdf`);
   }
 
   @Get(':id/receipt')

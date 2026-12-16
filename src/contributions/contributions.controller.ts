@@ -1,4 +1,7 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Request, Response } from 'express';
+import { giftReceipt, givingStatement, sendFile } from '../common/documents/church-documents';
+import { langOfRequest } from '../common/i18n/lang';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ContributionsService } from './contributions.service';
 import { CreateContributionDto } from './dto/create-contribution.dto';
@@ -77,6 +80,29 @@ export class ContributionsController {
     @Query('endDate') endDate?: string,
   ) {
     return this.contributionsService.memberStatement(memberId, scope, startDate, endDate);
+  }
+
+  @Get('statement/:memberId/pdf')
+  @RequirePermission(R.CONTRIBUTIONS, A.DOWNLOAD)
+  @ApiOperation({ summary: 'Giving statement for one member and year, as PDF' })
+  async memberStatementPdf(
+    @Param('memberId', ParseUUIDPipe) memberId: string,
+    @Query('year', ParseIntPipe) year: number,
+    @Scope() scope: AccessScope,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const s = await this.contributionsService.memberStatement(memberId, scope, `${year}-01-01`, `${year}-12-31`);
+    const pdf = await givingStatement({ member: s.member, period: String(year), items: s.items, total: s.total }, langOfRequest(req));
+    sendFile(res, pdf, `statement-${s.member.membershipNumber}-${year}.pdf`);
+  }
+
+  @Get(':id/receipt.pdf')
+  @RequirePermission(R.CONTRIBUTIONS, A.VIEW)
+  @ApiOperation({ summary: 'Receipt of one gift, as PDF' })
+  async receiptPdf(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope, @Req() req: Request, @Res() res: Response) {
+    const c = await this.contributionsService.findOne(id, scope);
+    sendFile(res, await giftReceipt(c, langOfRequest(req)), `receipt-${c.receiptNumber}.pdf`);
   }
 
   @Get('receipt/:receiptNumber')

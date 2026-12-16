@@ -1,4 +1,7 @@
-import { Body, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Request, Response } from 'express';
+import { giftReceipt, givingStatement, sendFile } from '../common/documents/church-documents';
+import { langOfRequest } from '../common/i18n/lang';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SelfServiceService } from './self-service.service';
 import { MemberAccountDto, UpdateMyContactDto } from './dto/self-service.dto';
@@ -29,6 +32,19 @@ export class SelfServiceController {
   @Get('me/member/statement')
   statement(@CurrentUser() user: User, @Query('year', ParseIntPipe) year: number) {
     return this.service.statement(user, year);
+  }
+
+  @Get('me/member/statement.pdf')
+  async statementPdf(@CurrentUser() user: User, @Query('year', ParseIntPipe) year: number, @Req() req: Request, @Res() res: Response) {
+    const s = await this.service.statement(user, year);
+    const pdf = await givingStatement({ member: s.member, period: String(year), items: s.items, total: s.total }, langOfRequest(req));
+    sendFile(res, pdf, `statement-${s.member.membershipNumber}-${year}.pdf`);
+  }
+
+  @Get('me/member/gifts/:id/receipt.pdf')
+  async giftReceiptPdf(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request, @Res() res: Response) {
+    const c = await this.service.ownGift(user, id);
+    sendFile(res, await giftReceipt(c, langOfRequest(req)), `receipt-${c.receiptNumber}.pdf`);
   }
 
   @Post('members/:id/account')

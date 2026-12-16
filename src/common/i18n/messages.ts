@@ -151,6 +151,9 @@ export const MESSAGES: Msg[] = [
   // ── Leaders as accounts
   { en: 'Choose an active account from this presbytery', say: 'Choose an active account from this presbytery, in your part of the church.', fr: 'Choisissez un compte actif de ce presbytère, dans votre ressort.', rw: 'Hitamo konti ikora yo muri uru rurembo, mu gice cyawe.' },
   { en: 'Enter a valid phone number', say: 'Enter a valid phone number, for example +250 788 123 456.', fr: 'Saisissez un numéro de téléphone valide, par ex. +250 788 123 456.', rw: 'Andika nimero ya telefoni yemewe, urugero +250 788 123 456.' },
+  // ── Reports and documents
+  { en: 'Choose a valid period', say: 'Choose a valid period: a start date before the end date.', fr: 'Choisissez une période valide : une date de début avant la date de fin.', rw: 'Hitamo igihe cyemewe: itariki itangira ibanziriza iyo kurangiza.' },
+  { en: 'Contribution not found', say: 'This gift does not exist or is outside your part of the church.', fr: 'Ce don n’existe pas ou ne relève pas de votre ressort.', rw: 'Iri turo ntiribaho cyangwa ntiriri mu gice cyawe.' },
   // ── Website
   { en: 'Website entry not found', say: 'This website item no longer exists.', fr: 'Cet élément du site n’existe plus.', rw: 'Iki gice cy’urubuga ntikikibaho.' },
   { en: 'Give a title in at least one language', say: 'Give a title in at least one language.', fr: 'Donnez un titre dans au moins une langue.', rw: 'Andika umutwe nibura mu rurimi rumwe.' },

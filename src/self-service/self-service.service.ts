@@ -78,6 +78,14 @@ export class SelfServiceService {
     };
   }
 
+  /** One of the member's own gifts, with what a receipt needs. */
+  async ownGift(user: User, id: string) {
+    const m = await this.ownMember(user);
+    const c = await this.gifts.findOne({ where: { id, memberId: m.id }, relations: ['parish', 'presbytery', 'member'] });
+    if (!c) throw new NotFoundException('Contribution not found');
+    return c;
+  }
+
   async updateContact(user: User, dto: UpdateMyContactDto) {
     const m = await this.ownMember(user);
     const changes = Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== undefined));
