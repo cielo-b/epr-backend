@@ -5,6 +5,7 @@ import { Lang, defaultLang } from '../common/i18n/lang';
 import { tri } from '../common/i18n/translate';
 import { CHURCH } from '../common/i18n/glossary';
 import { EMAIL } from '../common/i18n/texts';
+import { button, esc, fallbackLink, frame, heading, para, small } from './layout';
 
 @Injectable()
 export class EmailService {
@@ -36,7 +37,7 @@ export class EmailService {
         });
     }
 
-    async sendEmail(to: string, subject: string, text: string, html?: string, lang: Lang = defaultLang()) {
+    async sendEmail(to: string, subject: string, text: string, html?: string, lang: Lang = defaultLang(), preview?: string) {
         if (!this.configService.get<string>('SMTP_HOST')) {
             // No email server: outside production, print the text (and its link) so sign-up and
             // password resets can still be finished by whoever runs the server.
@@ -49,16 +50,15 @@ export class EmailService {
         }
 
         const from = this.configService.get<string>('SMTP_FROM') || this.configService.get<string>('SMTP_USER');
-        const content = html || `<p>${this.esc(text).replace(/\n/g, '<br>')}</p>`;
-        const brandedHtml = this.generateEmailTemplate(subject, content, lang);
-
+        // The name people see in their inbox: "EPR" unless SMTP_FROM_NAME says otherwise.
+        const fromName = (this.configService.get<string>('SMTP_FROM_NAME') || 'EPR').replace(/"/g, '');
         try {
             await this.transporter.sendMail({
-                from: `"EPR Church Management" <${from}>`,
+                from: `"${fromName}" <${from}>`,
                 to,
                 subject,
                 text,
-                html: brandedHtml,
+                html: this.render(subject, html || para(esc(text).replace(/\n/g, '<br>')), lang, preview ?? text.split('\n')[0]),
             });
             this.logger.log(`Email sent to ${to} from ${from}`);
         } catch (error) {
@@ -66,78 +66,70 @@ export class EmailService {
         }
     }
 
-    /** Escapes user-provided text placed inside email HTML. */
-    private esc(v: string | undefined | null): string {
-        return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-    }
-
-    private button(href: string, label: string): string {
-        return `<div style="text-align:center;margin:30px 0;"><a href="${href}" style="background:#008751;color:#fff;padding:14px 28px;text-decoration:none;border-radius:8px;font-weight:bold;display:inline-block;">${label}</a></div>`;
+    /** The whole email around a body: logo, colours, footer. Public so it can be previewed. */
+    render(title: string, body: string, lang: Lang, preview: string): string {
+        return frame({
+            lang,
+            title,
+            preview,
+            body,
+            logoUrl: this.configService.get<string>('EMAIL_LOGO_URL') || `${this.frontend()}/epr/logo.png`,
+            churchName: tri(CHURCH.church, lang),
+            appUrl: this.frontend(),
+            footer: { address: tri(EMAIL.footer.address, lang), automated: tri(EMAIL.footer.automated, lang) },
+        });
     }
 
     private frontend(): string {
         return (this.configService.get<string>('FRONTEND_URL') || 'http://localhost:4001').replace(/\/$/, '');
     }
 
+    /** Body of the invitation email (exported for previews). */
+    invitationBody(link: string, lang: Lang, firstName?: string): string {
+        const t = EMAIL.invitation;
+        return [
+            heading(tri(t.heading, lang)),
+            firstName ? para(esc(tri(EMAIL.hello, lang).replace('{name}', firstName))) : '',
+            para(tri(t.body, lang)),
+            button(link, tri(t.button, lang)),
+            small(tri(t.expiry, lang)),
+            fallbackLink(tri(EMAIL.linkFallback, lang), link),
+        ].join('');
+    }
+
+    resetBody(link: string, lang: Lang, firstName: string): string {
+        const t = EMAIL.reset;
+        return [
+            heading(tri(t.heading, lang)),
+            para(esc(tri(EMAIL.hello, lang).replace('{name}', firstName))),
+            para(tri(t.body, lang)),
+            button(link, tri(t.button, lang)),
+            small(tri(t.ignore, lang)),
+            fallbackLink(tri(EMAIL.linkFallback, lang), link),
+        ].join('');
+    }
+
+    notificationBody(title: string, message: string, lang: Lang): string {
+        return [
+            heading(esc(title)),
+            para(esc(message).replace(/\n/g, '<br>')),
+            button(`${this.frontend()}/epr-dashboard`, tri(EMAIL.openSystem, lang)),
+        ].join('');
+    }
+
     async sendInvitation(email: string, token: string, lang: Lang = defaultLang(), firstName?: string) {
         const link = `${this.frontend()}/auth/set-password?token=${encodeURIComponent(token)}`;
         const t = EMAIL.invitation;
-        const content = `
-            <h2 style="color:#008751;margin-top:0;">${tri(t.heading, lang)}</h2>
-            ${firstName ? `<p style="font-size:16px;color:#374151;">${tri(EMAIL.hello, lang).replace('{name}', this.esc(firstName))}</p>` : ''}
-            <p style="font-size:16px;color:#374151;">${tri(t.body, lang)}</p>
-            ${this.button(link, tri(t.button, lang))}
-            <p style="font-size:14px;color:#6b7280;margin-top:20px;">${tri(t.expiry, lang)}</p>
-            <p style="font-size:14px;color:#6b7280;">${tri(EMAIL.linkFallback, lang)}</p>
-            <p style="font-size:12px;color:#4b5563;word-break:break-all;">${link}</p>`;
-        await this.sendEmail(email, tri(t.subject, lang), `${tri(t.body, lang)}\n\n${link}`, content, lang);
+        await this.sendEmail(email, tri(t.subject, lang), `${tri(t.body, lang)}\n\n${link}`, this.invitationBody(link, lang, firstName), lang, tri(t.body, lang));
     }
 
     async sendPasswordResetEmail(email: string, token: string, firstName: string, lang: Lang = defaultLang()) {
         const link = `${this.frontend()}/auth/set-password?token=${encodeURIComponent(token)}`;
         const t = EMAIL.reset;
-        const content = `
-            <h2 style="color:#008751;margin-top:0;">${tri(t.heading, lang)}</h2>
-            <p style="font-size:16px;color:#374151;">${tri(EMAIL.hello, lang).replace('{name}', this.esc(firstName))}</p>
-            <p style="font-size:16px;color:#374151;">${tri(t.body, lang)}</p>
-            ${this.button(link, tri(t.button, lang))}
-            <p style="font-size:14px;color:#6b7280;margin-top:20px;">${tri(t.ignore, lang)}</p>
-            <p style="font-size:14px;color:#6b7280;">${tri(EMAIL.linkFallback, lang)}</p>
-            <p style="font-size:12px;color:#4b5563;word-break:break-all;">${link}</p>`;
-        await this.sendEmail(email, tri(t.subject, lang), `${tri(t.body, lang)}\n\n${link}`, content, lang);
+        await this.sendEmail(email, tri(t.subject, lang), `${tri(t.body, lang)}\n\n${link}`, this.resetBody(link, lang, firstName), lang, tri(t.body, lang));
     }
 
     async sendNotificationEmail(email: string, title: string, message: string, lang: Lang = defaultLang()) {
-        const content = `
-            <h2 style="color:#008751;margin-top:0;">${this.esc(title)}</h2>
-            <p style="font-size:16px;color:#374151;">${this.esc(message).replace(/\n/g, '<br>')}</p>
-            ${this.button(`${this.frontend()}/epr-dashboard`, tri(EMAIL.openSystem, lang))}`;
-        await this.sendEmail(email, title, message, content, lang);
-    }
-
-    private generateEmailTemplate(title: string, content: string, lang: Lang): string {
-        const year = new Date().getFullYear();
-        const f = EMAIL.footer;
-        return `<!DOCTYPE html>
-<html lang="${lang}">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${this.esc(title)}</title>
-</head>
-<body style="font-family:Arial,sans-serif;line-height:1.6;margin:0;padding:0;background:#f8fafc;color:#1e293b;">
-    <div style="max-width:600px;margin:40px auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
-        <div style="background:#008751;padding:32px;text-align:center;">
-            <h1 style="color:#fff;margin:0;font-size:20px;">${tri(CHURCH.church, lang)}</h1>
-        </div>
-        <div style="padding:40px;">${content}</div>
-        <div style="background:#f1f5f9;padding:25px;text-align:center;font-size:11px;color:#64748b;border-top:1px solid #e2e8f0;">
-            <p style="font-weight:bold;color:#475569;">&copy; ${year} ${tri(CHURCH.church, lang)} (EPR)</p>
-            <p>${tri(f.address, lang)}</p>
-            <p>${tri(f.automated, lang)}</p>
-        </div>
-    </div>
-</body>
-</html>`;
+        await this.sendEmail(email, title, message, this.notificationBody(title, message, lang), lang, message);
     }
 }

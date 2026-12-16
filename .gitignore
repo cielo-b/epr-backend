@@ -53,3 +53,4 @@ lerna-debug.log*
 # Server backups (deploy/backup.sh)
 /deploy/backups/
 /deploy/*.log
+/email-previews/

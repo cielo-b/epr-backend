@@ -8,7 +8,7 @@ export const EMAIL = {
     fr: 'Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :',
     rw: 'Niba buto idakora, koporora uyu muyoboro uwushyire muri mushakisha yawe:',
   } as Tri,
-  openSystem: { en: 'Open the system', fr: 'Ouvrir le système', rw: 'Fungura sisitemu' } as Tri,
+  openSystem: { en: 'Open EPR', fr: 'Ouvrir EPR', rw: 'Fungura EPR' } as Tri,
   invitation: {
     subject: { en: 'Your EPR account is ready', fr: 'Votre compte EPR est prêt', rw: 'Konti yawe ya EPR yateguwe' } as Tri,
     heading: { en: 'You have been given access to the EPR system', fr: 'Un accès au système de l’EPR vous a été ouvert', rw: 'Wahawe uburenganzira bwo gukoresha sisitemu ya EPR' } as Tri,
