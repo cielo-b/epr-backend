@@ -1,3 +1,5 @@
+import { existsSync } from 'fs';
+import { join } from 'path';
 import { Lang } from '../i18n/lang';
 import { fmtDate, word } from './labels';
 
@@ -20,7 +22,10 @@ export type DocumentSpec = {
   landscape?: boolean;
 };
 
-const GREEN = '#1F5B3A';
+const GREEN = '#167A3A';
+/** EPR's logo (map of Rwanda, cross and name); documents print without it if the file is missing. */
+const LOGO = join(process.cwd(), 'public', 'brand', 'epr-logo.png');
+const HAS_LOGO = existsSync(LOGO);
 const INK = '#17201A';
 const MUTED = '#5B665E';
 const LINE = '#D9E0D8';
@@ -46,12 +51,14 @@ export function renderPdf(spec: DocumentSpec): Promise<Buffer> {
       if (doc.y + h > bottom()) doc.addPage();
     };
 
-    // Header
-    doc.fillColor(GREEN).font('Helvetica-Bold').fontSize(11).text(word(spec.lang, 'church').toUpperCase(), left, 50, { width, characterSpacing: 0.5 });
-    if (spec.reference) doc.fillColor(MUTED).font('Helvetica').fontSize(10).text(spec.reference, left, 51, { width, align: 'right' });
-    doc.moveTo(left, 68).lineTo(left + width, 68).lineWidth(2).strokeColor(GREEN).stroke();
-    doc.moveDown(1.2);
-    doc.fillColor(INK).font('Helvetica-Bold').fontSize(20).text(spec.title, left, 84, { width });
+    // Header: logo, the church's name in the reader's language, the reference.
+    const logoH = 36;
+    const nameX = HAS_LOGO ? left + Math.round((logoH * 937) / 266) + 14 : left;
+    if (HAS_LOGO) doc.image(LOGO, left, 40, { height: logoH });
+    doc.fillColor(GREEN).font('Helvetica-Bold').fontSize(10.5).text(word(spec.lang, 'church').toUpperCase(), nameX, 53, { width: width - (nameX - left) - 140, characterSpacing: 0.4 });
+    if (spec.reference) doc.fillColor(MUTED).font('Helvetica').fontSize(10).text(spec.reference, left, 54, { width, align: 'right' });
+    doc.moveTo(left, 86).lineTo(left + width, 86).lineWidth(2).strokeColor(GREEN).stroke();
+    doc.fillColor(INK).font('Helvetica-Bold').fontSize(20).text(spec.title, left, 102, { width });
     if (spec.subtitle) doc.fillColor(MUTED).font('Helvetica').fontSize(11).text(spec.subtitle, { width });
     doc.moveDown(1);
 

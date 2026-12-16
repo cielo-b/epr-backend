@@ -3,7 +3,7 @@ import { Lang, Tri } from '../i18n/lang';
 
 /** Words printed on receipts, statements, vouchers and reports. */
 const WORDS = {
-  church: { en: 'Presbyterian Church in Rwanda', fr: 'Église Presbytérienne au Rwanda', rw: 'Itorero Perezibiteriyeni mu Rwanda' },
+  church: { en: 'Presbyterian Church in Rwanda', fr: 'Église Presbytérienne au Rwanda', rw: 'Itorero Peresibiteriyeni mu Rwanda' },
   receipt: { en: 'Receipt', fr: 'Reçu', rw: 'Inyemezabwishyu' },
   giftReceipt: { en: 'Gift receipt', fr: 'Reçu de don', rw: 'Inyemezabwishyu y’ituro' },
   statement: { en: 'Giving statement', fr: 'Relevé des dons', rw: 'Inyandiko y’amaturo' },
