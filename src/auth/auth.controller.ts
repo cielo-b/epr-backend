@@ -9,7 +9,8 @@ import { Public } from '../common/decorators/public.decorator';
 import { Throttle } from '@nestjs/throttler';
 
 // Per client IP: slows down password guessing and email flooding.
-const STRICT = { default: { ttl: 15 * 60_000, limit: 10 } };
+// AUTH_RATE_LIMIT may raise it on a development machine (for scripts/check-roles.js); keep the default in production.
+const STRICT = { default: { ttl: 15 * 60_000, limit: Number(process.env.AUTH_RATE_LIMIT) || 10 } };
 import { VerifySuperAdminKeyDto } from './dto/verify-superadmin-key.dto';
 import { CreateSuperAdminDto } from './dto/create-superadmin.dto';
 import { SetPasswordDto } from './dto/set-password.dto';
