@@ -199,6 +199,22 @@ async function main() {
     check('Elder cannot give sign-ins', denied((await call('POST', `/members/${mid}/account`, tok.elder, {})).status));
     const far = allMembers.find((m) => m.parishId === B.id);
     if (far) check('Pastor cannot give a sign-in to a member of another parish', [403, 404].includes((await call('POST', `/members/${far.id}/account`, tok.pastor, {})).status));
+    // Personal data rights.
+    const myData = await call('GET', '/me/data', tok.member);
+    check('Member can download everything held about them', myData.status === 200 && myData.data?.member?.id === mid && !('password' in (myData.data?.account || {})), myData.status);
+    const dr = await call('POST', '/me/data-requests', tok.member, { type: 'correction', details: 'My date of baptism is wrong.' });
+    check('Member can make a data-protection request', dr.status === 201 && !!dr.data?.dueDate, dr.status);
+    check('A second open request of the same kind is refused', (await call('POST', '/me/data-requests', tok.member, { type: 'correction', details: 'Again please.' })).status === 400);
+    if (dr.data?.id) {
+      const open = await call('GET', '/data-requests?status=open&page=1', tok.pastor);
+      check('The pastor sees the request', (open.data?.items || []).some((r) => r.id === dr.data.id));
+      check('Elders cannot handle data requests', denied((await call('GET', '/data-requests?page=1', tok.elder)).status));
+      check('A request cannot be closed without an answer', (await call('PATCH', `/data-requests/${dr.data.id}`, tok.pastor, { status: 'completed' })).status === 400);
+      check('The pastor answers and closes it', (await call('PATCH', `/data-requests/${dr.data.id}`, tok.pastor, { status: 'completed', response: 'Corrected from the baptism register.' })).status === 200);
+      const back = await call('GET', '/me/data-requests', tok.member);
+      check('The member sees the answer', (back.data || []).some((r) => r.id === dr.data.id && r.status === 'completed' && r.response));
+    }
+
     // Giving by phone (test provider: numbers ending in 9 are declined).
     const wait = async (id) => {
       for (let i = 0; i < 20; i++) {
@@ -227,6 +243,21 @@ async function main() {
     await call('PATCH', `/users/${accounts.member.id}`, admin, { memberId: null });
   }
   check('Accounts without a member link cannot give from My church', (await call('POST', '/me/member/give', tok.pastor, { amount: 1500, type: 'offering', phone: '0788123456' })).status === 400);
+
+  // ---- Annual report for RGB ----
+  {
+    const y = new Date().getFullYear();
+    const all = await call('GET', `/reports/annual?year=${y}`, admin);
+    check('The Synod gets the full annual report', all.status === 200 && (all.data?.tables || []).length >= 9, all.status);
+    const pr = await call('GET', `/reports/annual?year=${y}`, tok.pastor);
+    const org = Object.fromEntries((pr.data?.tables?.[0]?.rows || []).map((r) => [r[0], r[1]]));
+    check('A pastor’s annual report covers their parish only', pr.status === 200 && org['Presbyteries'] === 1 && org['Parishes'] >= 1 && org['Parishes'] <= 3, JSON.stringify(org));
+    check('Elders cannot produce the annual report', denied((await call('GET', `/reports/annual?year=${y}`, tok.elder)).status));
+    check('Community leaders cannot produce the annual report', denied((await call('GET', `/reports/annual?year=${y}`, tok.leader)).status));
+    const pdf = await fetch(`${API}/reports/annual?year=${y}&format=pdf`, { headers: { Authorization: `Bearer ${tok.moderator}` } });
+    check('The annual report downloads as PDF', pdf.status === 200 && pdf.headers.get('content-type') === 'application/pdf');
+    check('A bad year is refused', (await call('GET', '/reports/annual?year=12', admin)).status === 400);
+  }
 
   // ---- Messages to whole units ----
   {

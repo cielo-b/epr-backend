@@ -7,6 +7,13 @@ import { Member } from '../entities/member.entity';
 import { Sacrament, SacramentType } from '../entities/sacrament.entity';
 import { Parish } from '../entities/parish.entity';
 import { Presbytery } from '../entities/presbytery.entity';
+import { Clergy, ClergyRank, ClergyStatus } from '../entities/clergy.entity';
+import { ChurchEvent, EventType } from '../entities/event.entity';
+import { Community } from '../entities/community.entity';
+import { LocalChurch } from '../entities/local-church.entity';
+import { Budget } from '../entities/budget.entity';
+import { Remittance } from '../entities/remittance.entity';
+import { PaymentMethod } from '../entities/contribution.entity';
 import { AccessScope, AccessScopeService } from '../common/access/access-scope.service';
 import { Lang } from '../common/i18n/lang';
 import { enumWord, fmtDate, fmtMoney, fmtNum, word } from '../common/documents/labels';
@@ -49,6 +56,33 @@ const T = {
   deceased: { en: 'Deceased', fr: 'Décédés', rw: 'Bitabye Imana' },
   baptized: { en: 'Baptized', fr: 'Baptisés', rw: 'Babatijwe' },
   status: { en: 'By status', fr: 'Par statut', rw: 'Uko bahagaze' },
+  annual: { en: 'Annual report', fr: 'Rapport annuel', rw: 'Raporo y’umwaka' },
+  annualFor: { en: 'Prepared for the Rwanda Governance Board', fr: 'Établi pour le Rwanda Governance Board', rw: 'Yateguriwe Urwego rw’Igihugu rw’Imiyoborere (RGB)' },
+  organisation: { en: 'The church in numbers', fr: 'L’Église en chiffres', rw: 'Itorero mu mibare' },
+  item: { en: 'Item', fr: 'Élément', rw: 'Ikintu' },
+  value: { en: 'Number', fr: 'Nombre', rw: 'Umubare' },
+  presbyteries: { en: 'Presbyteries', fr: 'Presbytères', rw: 'Inturembo' },
+  parishes: { en: 'Parishes', fr: 'Paroisses', rw: 'Paruwasi' },
+  subParishes: { en: 'of which sub-parishes', fr: 'dont paroisses filles', rw: 'harimo paruwasi nshamikiye' },
+  localChurches: { en: 'Local churches (chapels)', fr: 'Églises locales (chapelles)', rw: 'Insengero z’ibanze' },
+  communities: { en: 'Basic communities', fr: 'Communautés de base', rw: 'Amatorero y’ibanze' },
+  activeMembers: { en: 'Active members', fr: 'Membres actifs', rw: 'Abakristo bakora' },
+  activeClergy: { en: 'Clergy in service', fr: 'Clergé en service', rw: 'Abashumba bari mu murimo' },
+  clergy: { en: 'Clergy by rank', fr: 'Clergé par rang', rw: 'Abashumba ku rwego' },
+  inService: { en: 'In service', fr: 'En service', rw: 'Bari mu murimo' },
+  retired: { en: 'Retired', fr: 'Retraités', rw: 'Basezerewe' },
+  activities: { en: 'Activities held', fr: 'Activités tenues', rw: 'Ibikorwa byakozwe' },
+  attendance: { en: 'Attendance', fr: 'Participation', rw: 'Abitabiriye' },
+  budget: { en: 'Budget against actual', fr: 'Budget et réalisations', rw: 'Ingengo y’imari n’ibyakozwe' },
+  planned: { en: 'Planned', fr: 'Prévu', rw: 'Byateganyijwe' },
+  actual: { en: 'Actual', fr: 'Réalisé', rw: 'Byakozwe' },
+  traceable: { en: 'Traceability of income', fr: 'Traçabilité des recettes', rw: 'Uko amafaranga yinjiye akurikiranwa' },
+  share: { en: 'Share', fr: 'Part', rw: 'Igice' },
+  throughBank: { en: 'Through a bank or mobile money', fr: 'Par banque ou mobile money', rw: 'Binyuze muri banki cyangwa mobile money' },
+  inCash: { en: 'In cash', fr: 'En espèces', rw: 'Mu ntoki' },
+  remittances: { en: 'Shares sent upwards (confirmed)', fr: 'Parts versées (confirmées)', rw: 'Imigabane yoherejwe (yemejwe)' },
+  parishToPresbytery: { en: 'Parishes to presbyteries', fr: 'Paroisses aux presbytères', rw: 'Paruwasi ku nturembo' },
+  presbyteryToSynod: { en: 'Presbyteries to the Synod', fr: 'Presbytères au Synode', rw: 'Inturembo kuri Sinodi' },
 } as const;
 
 @Injectable()
@@ -60,6 +94,12 @@ export class ReportsService {
     @InjectRepository(Sacrament) private readonly sacraments: Repository<Sacrament>,
     @InjectRepository(Parish) private readonly parishes: Repository<Parish>,
     @InjectRepository(Presbytery) private readonly presbyteries: Repository<Presbytery>,
+    @InjectRepository(Clergy) private readonly clergy: Repository<Clergy>,
+    @InjectRepository(ChurchEvent) private readonly events: Repository<ChurchEvent>,
+    @InjectRepository(Community) private readonly communities: Repository<Community>,
+    @InjectRepository(LocalChurch) private readonly localChurches: Repository<LocalChurch>,
+    @InjectRepository(Budget) private readonly budgets: Repository<Budget>,
+    @InjectRepository(Remittance) private readonly remittances: Repository<Remittance>,
     private readonly scopes: AccessScopeService,
   ) {}
 
@@ -235,6 +275,159 @@ export class ReportsService {
           columns: [{ label: word(lang, 'parish') }, ...types.map((ty) => ({ label: enumWord(lang, 'sacramentType', ty), numeric: true }))],
           rows: body,
           total: [word(lang, 'total'), ...total],
+        },
+      ],
+    };
+  }
+
+  /**
+   * The yearly picture RGB asks faith-based organisations for: size, people,
+   * clergy, activities, money against plan, and how much of it went through
+   * banks or mobile money. Built from the same registers as the other reports.
+   */
+  async annual(scope: AccessScope, year: number, f: Pick<ReportFilters, 'presbyteryId' | 'parishId'>, lang: Lang, withExpenses: boolean): Promise<Report> {
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new BadRequestException('Choose a valid period');
+    const period: ReportFilters = { ...f, from: `${year}-01-01`, to: `${year}-12-31` };
+    const t = (k: keyof typeof T) => T[k][lang];
+    const parishes = await this.parishesFor(scope, period);
+    const ids = parishes.length ? parishes.map((p) => p.id) : [NONE];
+    const presbyteryIds = [...new Set(parishes.map((p) => p.presbyteryId))];
+
+    const [subParishes, localChurches, communities, activeMembers] = await Promise.all([
+      this.parishes.createQueryBuilder('p').where('p.id IN (:...ids)', { ids }).andWhere("p.kind = 'sub_parish'").getCount(),
+      this.localChurches.createQueryBuilder('l').where('l.parishId IN (:...ids)', { ids }).getCount(),
+      this.communities.createQueryBuilder('c').where('c.parishId IN (:...ids)', { ids }).getCount(),
+      this.members.createQueryBuilder('m').where('m.parishId IN (:...ids)', { ids }).andWhere("m.status = 'active'").getCount(),
+    ]);
+
+    // Clergy and activities belong to a parish or a presbytery office.
+    const unitSql = (alias: string) => {
+      const s = this.scopes.sql(scope, alias, { presbytery: true });
+      return s;
+    };
+    const clergyQb = this.clergy.createQueryBuilder('c');
+    const cs = unitSql('c');
+    if (cs) clergyQb.andWhere(cs.clause, cs.params);
+    if (f.parishId) clergyQb.andWhere('c.parishId = :pa', { pa: f.parishId });
+    else if (f.presbyteryId) clergyQb.andWhere('c.presbyteryId = :pr', { pr: f.presbyteryId });
+    const clergyRows = await clergyQb
+      .select('c.rank', 'rank')
+      .addSelect(`COUNT(*) FILTER (WHERE c.status = '${ClergyStatus.ACTIVE}')::int`, 'active')
+      .addSelect(`COUNT(*) FILTER (WHERE c.status = '${ClergyStatus.RETIRED}')::int`, 'retired')
+      .groupBy('c.rank')
+      .getRawMany();
+    const clergyBy = new Map(clergyRows.map((r) => [r.rank, r]));
+    const clergyBody = Object.values(ClergyRank).map((r) => [enumWord(lang, 'clergyRank', r), Number(clergyBy.get(r)?.active ?? 0), Number(clergyBy.get(r)?.retired ?? 0)]);
+    const activeClergy = clergyBody.reduce((s, r) => s + Number(r[1]), 0);
+
+    const evQb = this.events.createQueryBuilder('e').where('e.startDate BETWEEN :from AND :to', { from: period.from, to: `${period.to} 23:59:59` });
+    const es = unitSql('e');
+    if (es) evQb.andWhere(es.clause, es.params);
+    if (f.parishId) evQb.andWhere('e.parishId = :pa', { pa: f.parishId });
+    else if (f.presbyteryId) evQb.andWhere('e.presbyteryId = :pr', { pr: f.presbyteryId });
+    const evRows = await evQb.select('e.type', 'type').addSelect('COUNT(*)::int', 'n').addSelect('COALESCE(SUM(e.actualAttendance),0)::int', 'people').groupBy('e.type').getRawMany();
+    const evBy = new Map(evRows.map((r) => [r.type, r]));
+    const evBody = Object.values(EventType)
+      .map((ty) => [enumWord(lang, 'eventType', ty), Number(evBy.get(ty)?.n ?? 0), Number(evBy.get(ty)?.people ?? 0)])
+      .filter((r) => Number(r[1]) > 0);
+
+    // Income by method: cash versus traceable channels (the 2025 RGB rules ask for banked money).
+    const methodRows = await this.moneyScope(this.gifts.createQueryBuilder('c'), 'c', scope, period)
+      .select('c.paymentMethod', 'method')
+      .addSelect('COALESCE(SUM(c.amount),0)', 'total')
+      .groupBy('c.paymentMethod')
+      .getRawMany();
+    const cash = methodRows.filter((r) => r.method === PaymentMethod.CASH).reduce((s, r) => s + Number(r.total), 0);
+    const allIncome = methodRows.reduce((s, r) => s + Number(r.total), 0);
+    const pct = (n: number) => (allIncome ? `${Math.round((n / allIncome) * 100)}%` : '—');
+
+    // Budget against actual, for the units covered.
+    const bQb = this.budgets.createQueryBuilder('b').leftJoin('b.lines', 'l').where('b.year = :year', { year });
+    if (!scope.all || f.parishId || f.presbyteryId) {
+      bQb.andWhere(
+        f.parishId ? 'b.parishId = :pa' : '(b.parishId IN (:...ids) OR (b.parishId IS NULL AND b.presbyteryId IN (:...prs)))',
+        { pa: f.parishId, ids, prs: presbyteryIds.length ? presbyteryIds : [NONE] },
+      );
+    }
+    const plan = await bQb
+      .select(`COALESCE(SUM(l.amount) FILTER (WHERE l.direction = 'income'),0)`, 'income')
+      .addSelect(`COALESCE(SUM(l.amount) FILTER (WHERE l.direction = 'expense'),0)`, 'expense')
+      .getRawOne();
+    const spent = withExpenses
+      ? Number(
+          (
+            await this.moneyScope(this.expenses.createQueryBuilder('e'), 'e', scope, period)
+              .andWhere('e.status = :paid', { paid: ExpenseStatus.PAID })
+              .select('COALESCE(SUM(e.amount),0)', 't')
+              .getRawOne()
+          ).t,
+        )
+      : null;
+
+    const remQb = this.remittances.createQueryBuilder('r').where("r.year = :year AND r.status = 'confirmed'", { year });
+    if (!scope.all || f.parishId || f.presbyteryId) {
+      remQb.andWhere(f.parishId ? 'r.parishId = :pa' : 'r.presbyteryId IN (:...prs)', { pa: f.parishId, prs: presbyteryIds.length ? presbyteryIds : [NONE] });
+    }
+    const rem = await remQb
+      .select('COALESCE(SUM(r.amount) FILTER (WHERE r.parishId IS NOT NULL),0)', 'up1')
+      .addSelect('COALESCE(SUM(r.amount) FILTER (WHERE r.parishId IS NULL),0)', 'up2')
+      .getRawOne();
+
+    const finance = await this.finance(scope, period, lang, withExpenses);
+    const membership = await this.membership(scope, period, lang);
+    const sacraments = await this.sacramentsReport(scope, period, lang);
+    const money = (label: string, v: number | null) => (v === null ? [] : [[label, v]]);
+
+    return {
+      title: `${t('annual')} ${year}`,
+      subtitle: `${t('annualFor')} · ${await this.subtitle(lang, period)}`,
+      tables: [
+        {
+          title: t('organisation'),
+          columns: [{ label: t('item') }, { label: t('value'), numeric: true }],
+          rows: [
+            [t('presbyteries'), presbyteryIds.length],
+            [t('parishes'), parishes.length],
+            [t('subParishes'), subParishes],
+            [t('localChurches'), localChurches],
+            [t('communities'), communities],
+            [t('activeMembers'), activeMembers],
+            [t('activeClergy'), activeClergy],
+          ],
+        },
+        { ...membership.tables[0], title: `${t('membership')}: ${membership.tables[0].title.toLowerCase()}` },
+        {
+          title: t('clergy'),
+          columns: [{ label: t('item') }, { label: t('inService'), numeric: true }, { label: t('retired'), numeric: true }],
+          rows: clergyBody,
+          total: [word(lang, 'total'), activeClergy, clergyBody.reduce((s, r) => s + Number(r[2]), 0)],
+        },
+        { ...sacraments.tables[0], title: `${t('sacraments')}: ${sacraments.tables[0].title.toLowerCase()}` },
+        {
+          title: t('activities'),
+          columns: [{ label: t('item') }, { label: t('count'), numeric: true }, { label: t('attendance'), numeric: true }],
+          rows: evBody,
+          total: [word(lang, 'total'), evBody.reduce((s, r) => s + Number(r[1]), 0), evBody.reduce((s, r) => s + Number(r[2]), 0)],
+        },
+        ...finance.tables,
+        {
+          title: t('budget'),
+          columns: [{ label: t('item') }, { label: t('planned'), numeric: true, money: true }, { label: t('actual'), numeric: true, money: true }],
+          rows: [[t('income'), Number(plan?.income ?? 0), allIncome], ...(spent === null ? [] : [[t('expenses'), Number(plan?.expense ?? 0), spent]])],
+        },
+        {
+          title: t('traceable'),
+          columns: [{ label: t('item') }, { label: word(lang, 'amount'), numeric: true, money: true }, { label: t('share') }],
+          rows: [
+            [t('throughBank'), allIncome - cash, pct(allIncome - cash)],
+            [t('inCash'), cash, pct(cash)],
+          ],
+          total: [word(lang, 'total'), allIncome, allIncome ? '100%' : '—'],
+        },
+        {
+          title: t('remittances'),
+          columns: [{ label: t('item') }, { label: word(lang, 'amount'), numeric: true, money: true }],
+          rows: [...money(t('parishToPresbytery'), Number(rem?.up1 ?? 0)), ...money(t('presbyteryToSynod'), Number(rem?.up2 ?? 0))],
         },
       ],
     };

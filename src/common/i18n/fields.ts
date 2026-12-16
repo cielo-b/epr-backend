@@ -184,6 +184,8 @@ export const FIELDS: Record<string, Tri> = {
   sms: { en: 'Text message', fr: 'SMS', rw: 'SMS' },
   smsOptOut: { en: 'No text messages', fr: 'Pas de SMS', rw: 'Nta SMS' },
   text: { en: 'Message', fr: 'Message', rw: 'Ubutumwa' },
+  details: { en: 'Details', fr: 'Précisions', rw: 'Ibisobanuro' },
+  response: { en: 'Answer', fr: 'Réponse', rw: 'Igisubizo' },
   // Website
   kind: { en: 'Type', fr: 'Type', rw: 'Ubwoko' },
   summary: { en: 'Short summary', fr: 'Résumé', rw: 'Incamake' },
