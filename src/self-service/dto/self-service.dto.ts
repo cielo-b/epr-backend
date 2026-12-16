@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 
 /** What members may correct themselves. Names, dates and church records stay with the parish. */
 export class UpdateMyContactDto {
@@ -11,6 +11,7 @@ export class UpdateMyContactDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) village?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) occupation?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) employer?: string;
+  @ApiPropertyOptional({ description: 'Stop text messages from the church' }) @IsOptional() @IsBoolean() smsOptOut?: boolean;
 }
 
 export class MemberAccountDto {

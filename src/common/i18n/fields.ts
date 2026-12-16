@@ -179,6 +179,11 @@ export const FIELDS: Record<string, Tri> = {
   payerName: { en: 'Payer’s name', fr: 'Nom du payeur', rw: 'Izina ry’uwishyura' },
   sentDate: { en: 'Date sent', fr: 'Date d’envoi', rw: 'Itariki byoherejweho' },
   year: { en: 'Year', fr: 'Année', rw: 'Umwaka' },
+  audience: { en: 'Who receives it', fr: 'Destinataires', rw: 'Abakira' },
+  inApp: { en: 'In the app', fr: 'Dans l’application', rw: 'Muri porogaramu' },
+  sms: { en: 'Text message', fr: 'SMS', rw: 'SMS' },
+  smsOptOut: { en: 'No text messages', fr: 'Pas de SMS', rw: 'Nta SMS' },
+  text: { en: 'Message', fr: 'Message', rw: 'Ubutumwa' },
   // Website
   kind: { en: 'Type', fr: 'Type', rw: 'Ubwoko' },
   summary: { en: 'Short summary', fr: 'Résumé', rw: 'Incamake' },

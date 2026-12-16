@@ -14,7 +14,7 @@ const OWN_FIELDS: (keyof Member)[] = [
   'id', 'membershipNumber', 'firstName', 'middleName', 'lastName', 'dateOfBirth', 'gender', 'phone', 'email',
   'address', 'sector', 'cell', 'village', 'maritalStatus', 'occupation', 'employer', 'membershipDate', 'status',
   'baptismDate', 'baptismParish', 'confirmationDate', 'confirmationParish', 'marriageDate', 'marriageParish',
-  'parishId', 'communityId', 'consentGiven', 'consentDate',
+  'parishId', 'communityId', 'consentGiven', 'consentDate', 'smsOptOut',
 ];
 
 @Injectable()

@@ -186,6 +186,11 @@ async function main() {
     check('Member sees their own record', mine.status === 200 && mine.data?.member?.membershipNumber === inside.data.membershipNumber, mine.status);
     check('Own record hides internal notes and national ID', mine.status === 200 && !('notes' in mine.data.member) && !('nationalId' in mine.data.member));
     check('Member can correct their phone', (await call('PATCH', '/me/member', tok.member, { phone: '+250788000000' })).status === 200);
+    const audience = { targetType: 'parish', targetId: A.id, audience: 'members' };
+    const before = (await call('POST', '/broadcasts/preview', tok.pastor, audience)).data?.optedOut ?? 0;
+    check('Member can stop text messages from the church', (await call('PATCH', '/me/member', tok.member, { smsOptOut: true })).status === 200);
+    const after = (await call('POST', '/broadcasts/preview', tok.pastor, audience)).data?.optedOut ?? 0;
+    check('Messages to the parish skip a member who opted out', after === before + 1, `${before} → ${after}`);
     check('Member cannot change their own name or status', (await call('PATCH', '/me/member', tok.member, { firstName: 'X', status: 'deceased' })).status === 400);
     check('Member can open a giving statement', (await call('GET', `/me/member/statement?year=${new Date().getFullYear()}`, tok.member)).status === 200);
     check('An account without a member link gets no record', (await call('GET', '/me/member', tok.pastor)).status === 404);
@@ -222,6 +227,31 @@ async function main() {
     await call('PATCH', `/users/${accounts.member.id}`, admin, { memberId: null });
   }
   check('Accounts without a member link cannot give from My church', (await call('POST', '/me/member/give', tok.pastor, { amount: 1500, type: 'offering', phone: '0788123456' })).status === 400);
+
+  // ---- Messages to whole units ----
+  {
+    const text = `Role check ${tag}: choir practice moves to Saturday 3 pm.`;
+    const pv = await call('POST', '/broadcasts/preview', tok.pastor, { targetType: 'parish', targetId: A.id, audience: 'both', text });
+    check('Pastor sees how many people a parish message reaches', pv.status === 201 && typeof pv.data?.phones === 'number' && pv.data.segments === 1, pv.status);
+    check('Pastor cannot message another parish', denied((await call('POST', '/broadcasts', tok.pastor, { targetType: 'parish', targetId: B.id, audience: 'members', text })).status));
+    check('Pastor cannot message the whole presbytery', denied((await call('POST', '/broadcasts', tok.pastor, { targetType: 'presbytery', targetId: P1.id, audience: 'members', text })).status));
+    check('Community leader cannot message the parish', denied((await call('POST', '/broadcasts', tok.leader, { targetType: 'parish', targetId: A.id, audience: 'members', text })).status));
+    check('Parish accountant cannot send messages', denied((await call('POST', '/broadcasts/preview', tok.accountant, { targetType: 'parish', targetId: A.id, audience: 'members' })).status));
+    check('Elder cannot send messages', denied((await call('POST', '/broadcasts/preview', tok.elder, { targetType: 'parish', targetId: A.id, audience: 'members' })).status));
+    check('Only accounts can be told in the app', (await call('POST', '/broadcasts', tok.moderator, { targetType: 'presbytery', targetId: P1.id, audience: 'members', sms: false, inApp: true, text })).status === 400);
+    const sent = await call('POST', '/broadcasts', tok.moderator, { targetType: 'presbytery', targetId: P1.id, audience: 'accounts', sms: false, inApp: true, text });
+    check('Moderator can tell every account in the presbytery in the app', sent.status === 201, sent.status);
+    if (sent.data?.id) {
+      cleanup.push(['DELETE', `/broadcasts/${sent.data.id}`]);
+      await new Promise((r) => setTimeout(r, 1500));
+      const got = await call('GET', '/notifications', tok.pastor);
+      const items = Array.isArray(got.data) ? got.data : got.data?.items || [];
+      check('People in the presbytery receive it', items.some((n) => String(n.message).includes(tag)));
+      const hist = await call('GET', '/broadcasts?page=1', tok.moderator);
+      check('The message is in the presbytery’s history', (hist.data?.items || []).some((m) => m.id === sent.data.id));
+      check('A parish does not see the presbytery office’s message history', (await call('GET', `/broadcasts/${sent.data.id}`, tok.pastor)).status === 404);
+    }
+  }
 
   // ---- Budgets ----
   {

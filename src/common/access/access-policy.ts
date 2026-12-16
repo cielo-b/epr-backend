@@ -90,6 +90,7 @@ const PRESBYTERY_LEADER: Grants = {
   [R.EXPENSES]: [...APPROVER, A.CREATE],
   [R.USERS]: [A.VIEW, A.CREATE, A.UPDATE, A.ASSIGN],
   [R.AUDIT_LOGS]: VIEW,
+  [R.MESSAGES]: [A.VIEW, A.CREATE],
 };
 
 const PARISH_LEADER: Grants = {
@@ -103,6 +104,7 @@ const PARISH_LEADER: Grants = {
   [R.CONTRIBUTIONS]: [A.VIEW, A.CREATE, A.DOWNLOAD],
   [R.EXPENSES]: [...APPROVER, A.CREATE],
   [R.USERS]: [A.VIEW, A.CREATE, A.UPDATE, A.ASSIGN],
+  [R.MESSAGES]: [A.VIEW, A.CREATE],
 };
 
 const accountant = (base: Grants): Grants => ({
@@ -128,7 +130,7 @@ export const ROLE_GRANTS: Record<UserRole, Grants> = {
   [UserRole.CHURCH_SECRETARY]: { ...SYNOD_LEADER, [R.EXPENSES]: [...FULL, A.ASSIGN] },
   [UserRole.CHURCH_ACCOUNTANT]: accountant({ ...REGISTER_VIEW, [R.AUDIT_LOGS]: VIEW }),
   // A Synod worker may be the communications officer: they keep the public website.
-  [UserRole.CHURCH_WORKER]: { ...REGISTER_VIEW, [R.CONTRIBUTIONS]: VIEW, [R.EXPENSES]: VIEW, [R.WEBSITE]: [...EDIT, A.UPLOAD] },
+  [UserRole.CHURCH_WORKER]: { ...REGISTER_VIEW, [R.CONTRIBUTIONS]: VIEW, [R.EXPENSES]: VIEW, [R.WEBSITE]: [...EDIT, A.UPLOAD], [R.MESSAGES]: [A.VIEW, A.CREATE] },
 
   [UserRole.PRESBYTERY_MODERATOR]: PRESBYTERY_LEADER,
   [UserRole.PRESBYTERY_VICE_MODERATOR]: PRESBYTERY_LEADER,
@@ -154,6 +156,7 @@ export const ROLE_GRANTS: Record<UserRole, Grants> = {
     [R.MEMBERS]: EDIT,
     [R.EVENTS]: EDIT,
     [R.SACRAMENTS]: VIEW,
+    [R.MESSAGES]: [A.VIEW, A.CREATE],
   },
   [UserRole.COMMUNITY_ASSISTANT]: {
     [R.PARISHES]: VIEW,

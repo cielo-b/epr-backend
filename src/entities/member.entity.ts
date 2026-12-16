@@ -147,6 +147,10 @@ export class Member {
     @Column({ default: true })
     isActive: boolean;
 
+    // The member asked not to receive text messages from the church.
+    @Column({ default: false })
+    smsOptOut: boolean;
+
     @CreateDateColumn()
     createdAt: Date;
 

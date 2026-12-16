@@ -49,6 +49,8 @@ import { ReportsModule } from './reports/reports.module';
 import { DriveModule } from './drive/drive.module';
 import { PaymentsModule } from './payments/payments.module';
 import { FinanceModule } from './finance/finance.module';
+import { MessagingModule } from './messaging/messaging.module';
+import { Broadcast, BroadcastRecipient } from './entities/broadcast.entity';
 import { PaymentRequest } from './entities/payment-request.entity';
 import { Budget, BudgetLine } from './entities/budget.entity';
 import { Remittance } from './entities/remittance.entity';
@@ -109,6 +111,8 @@ import { PermissionGuard } from './common/guards/permission.guard';
           Budget,
           BudgetLine,
           Remittance,
+          Broadcast,
+          BroadcastRecipient,
           WebMessage,
         ],
         // Auto-sync keeps the schema in step with the entities. Turn it off (DB_SYNCHRONIZE=false)
@@ -147,6 +151,7 @@ import { PermissionGuard } from './common/guards/permission.guard';
     DriveModule,
     PaymentsModule,
     FinanceModule,
+    MessagingModule,
   ],
   providers: [
     // Every route needs a valid login unless marked @Public(), then passes the
