@@ -166,6 +166,9 @@ export const FIELDS: Record<string, Tri> = {
   localChurchId: { en: 'Local church', fr: 'Église locale', rw: 'Urusengero' },
   worshipTime: { en: 'Time of worship', fr: 'Heure du culte', rw: 'Isaha y’amateraniro' },
   seats: { en: 'Seats', fr: 'Places assises', rw: 'Imyanya yo kwicara' },
+  parentId: { en: 'Folder', fr: 'Dossier', rw: 'Ububiko' },
+  targetType: { en: 'Share with', fr: 'Partager avec', rw: 'Sangiza' },
+  targetId: { en: 'Person or unit', fr: 'Personne ou unité', rw: 'Umuntu cyangwa urwego' },
   // Website
   kind: { en: 'Type', fr: 'Type', rw: 'Ubwoko' },
   summary: { en: 'Short summary', fr: 'Résumé', rw: 'Incamake' },

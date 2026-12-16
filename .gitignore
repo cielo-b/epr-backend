@@ -46,3 +46,6 @@ lerna-debug.log*
 
 # Private uploads (expense receipts)
 /private-uploads
+
+# Document drive files
+/storage

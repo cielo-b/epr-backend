@@ -231,6 +231,41 @@ async function main() {
     if (anyGift) check('Plain member cannot download someone’s receipt', denied((await call('GET', `/contributions/${anyGift.id}/receipt.pdf`, tok.member)).status));
   }
 
+  // ---- Document drive ----
+  {
+    const up = async (token, name, body, parentId) => {
+      const fd = new FormData();
+      fd.append('file', new Blob([body], { type: 'application/pdf' }), name);
+      if (parentId) fd.append('parentId', parentId);
+      const r = await fetch(`${API}/drive/files`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
+      return { status: r.status, data: await r.json().catch(() => null) };
+    };
+    const file = await up(tok.pastor, `Minutes ${tag}.pdf`, '%PDF-1.4 test');
+    check('Anyone can keep a file in their own drive', file.status === 201, file.status);
+    const fid = file.data?.id;
+    if (fid) {
+      check('Others cannot open a file that is not shared', (await call('GET', `/drive/items/${fid}/download`, tok.member)).status === 404);
+      check('A web page cannot be uploaded', (await up(tok.pastor, 'page.html', '<script>1</script>')).status === 400);
+      check('Pastor cannot share with another presbytery', (await call('POST', `/drive/items/${fid}/shares`, tok.pastor, { targetType: 'presbytery', targetId: B.presbyteryId })).status === 400);
+      const sh = await call('POST', `/drive/items/${fid}/shares`, tok.pastor, { targetType: 'parish', targetId: A.id });
+      check('Pastor can share a file with their whole parish', sh.status === 201, sh.status);
+      const seen = await call('GET', '/drive/items?view=shared', tok.member);
+      check('Everyone in the parish sees it under Shared with me', (seen.data?.items || []).some((i) => i.id === fid));
+      check('They can download it', (await call('GET', `/drive/items/${fid}/download`, tok.member)).status === 200);
+      check('Viewers cannot delete it', [403, 404].includes((await call('DELETE', `/drive/items/${fid}`, tok.member)).status));
+      check('Viewers cannot rename it', (await call('PATCH', `/drive/items/${fid}`, tok.member, { name: 'x.pdf' })).status === 403);
+      const far = await call('GET', '/drive/items?view=shared', tok.moderator);
+      check('People outside the parish do not see it', !(far.data?.items || []).some((i) => i.id === fid));
+      const folder = await call('POST', '/drive/folders', tok.pastor, { name: `Council ${tag}` });
+      await call('POST', `/drive/items/${folder.data.id}/shares`, tok.pastor, { targetType: 'user', targetId: accounts.leader.id, role: 'edit' });
+      const inside = await up(tok.leader, 'Report.pdf', '%PDF-1.4 x', folder.data.id);
+      check('An editor can add files to a shared folder; the folder owner keeps them', inside.status === 201 && inside.data?.ownerId === accounts.pastor.id, inside.status);
+      check('A person outside the folder cannot add to it', (await up(tok.member, 'x.pdf', '%PDF', folder.data.id)).status === 404);
+      check('Deleting a folder removes what is inside', (await call('DELETE', `/drive/items/${folder.data.id}`, tok.pastor)).data?.removed === 2);
+      await call('DELETE', `/drive/items/${fid}`, tok.pastor);
+    }
+  }
+
   // ---- Money: who records, who approves ----
   const exp = { category: 'supplies', description: `Role check ${tag}`, amount: 1000, date: new Date().toISOString().slice(0, 10), parishId: A.id };
   const byAccountant = await call('POST', '/expenses', tok.accountant, exp);

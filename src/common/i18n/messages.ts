@@ -154,6 +154,21 @@ export const MESSAGES: Msg[] = [
   // ── Reports and documents
   { en: 'Choose a valid period', say: 'Choose a valid period: a start date before the end date.', fr: 'Choisissez une période valide : une date de début avant la date de fin.', rw: 'Hitamo igihe cyemewe: itariki itangira ibanziriza iyo kurangiza.' },
   { en: 'Contribution not found', say: 'This gift does not exist or is outside your part of the church.', fr: 'Ce don n’existe pas ou ne relève pas de votre ressort.', rw: 'Iri turo ntiribaho cyangwa ntiriri mu gice cyawe.' },
+  // ── Document drive
+  { en: 'File not found', say: 'This file or folder does not exist, or it is not shared with you.', fr: 'Ce fichier ou dossier n’existe pas, ou il n’est pas partagé avec vous.', rw: 'Iyi dosiye cyangwa ububiko ntibibaho, cyangwa ntibwagusangijwe.' },
+  { en: 'This type of file cannot be stored', say: 'This type of file cannot be stored. Use PDF, Word, Excel, PowerPoint, pictures, audio, video or ZIP.', fr: 'Ce type de fichier ne peut pas être conservé. Utilisez PDF, Word, Excel, PowerPoint, images, audio, vidéo ou ZIP.', rw: 'Ubu bwoko bwa dosiye ntibushobora kubikwa. Koresha PDF, Word, Excel, PowerPoint, amafoto, amajwi, amashusho cyangwa ZIP.' },
+  { en: 'Choose a file to upload', say: 'Choose a file to upload.', fr: 'Choisissez un fichier à téléverser.', rw: 'Hitamo dosiye wohereza.' },
+  { en: 'This is not a folder', say: 'This is not a folder.', fr: 'Ce n’est pas un dossier.', rw: 'Iki si ububiko.' },
+  { en: 'This drive is full', say: 'This drive is full. Delete files you no longer need, or ask the administrator for more space.', fr: 'Cet espace est plein. Supprimez des fichiers inutiles ou demandez plus d’espace à l’administrateur.', rw: 'Ububiko bwuzuye. Siba dosiye utagikeneye, cyangwa usabe umuyobozi wa sisitemu umwanya wiyongera.' },
+  { en: 'This is not a file', say: 'This is not a file.', fr: 'Ce n’est pas un fichier.', rw: 'Iki si dosiye.' },
+  { en: 'Choose a folder of the same drive', say: 'Choose a folder of the same drive.', fr: 'Choisissez un dossier du même espace.', rw: 'Hitamo ububiko bwo mu bubiko bumwe.' },
+  { en: 'A folder cannot go inside itself', say: 'A folder cannot go inside itself.', fr: 'Un dossier ne peut pas être placé dans lui-même.', rw: 'Ububiko ntibushobora kujya muri bwo ubwabwo.' },
+  { en: 'Only the owner can do this', say: 'Only the owner can do this.', fr: 'Seul le propriétaire peut faire ceci.', rw: 'Nyirabyo wenyine ni we ushobora gukora ibi.' },
+  { en: 'You can only view this item', say: 'You can only view this item.', fr: 'Vous pouvez seulement consulter cet élément.', rw: 'Ushobora kureba gusa.' },
+  { en: 'Choose an active account', say: 'Choose an active account.', fr: 'Choisissez un compte actif.', rw: 'Hitamo konti ikora.' },
+  { en: 'This is already yours', say: 'This is already yours.', fr: 'Ceci vous appartient déjà.', rw: 'Ibi bisanzwe ari ibyawe.' },
+  { en: 'You can share only with your own part of the church', say: 'You can share only with your own presbytery, parish or community, or those in your part of the church.', fr: 'Vous ne pouvez partager qu’avec votre presbytère, paroisse ou communauté, ou ceux de votre ressort.', rw: 'Ushobora gusangiza gusa ururembo, paruwasi cyangwa itorero ry’ibanze ubarizwamo, cyangwa ibiri mu gice cyawe.' },
+  { en: 'Names cannot contain slashes', say: 'Names cannot contain slashes.', fr: 'Les noms ne peuvent pas contenir de barre oblique.', rw: 'Amazina ntashobora kugira akarongo kahengamye.' },
   // ── Website
   { en: 'Website entry not found', say: 'This website item no longer exists.', fr: 'Cet élément du site n’existe plus.', rw: 'Iki gice cy’urubuga ntikikibaho.' },
   { en: 'Give a title in at least one language', say: 'Give a title in at least one language.', fr: 'Donnez un titre dans au moins une langue.', rw: 'Andika umutwe nibura mu rurimi rumwe.' },

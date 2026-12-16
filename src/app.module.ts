@@ -46,6 +46,9 @@ import { WebsiteModule } from './website/website.module';
 import { LocalChurchesModule } from './local-churches/local-churches.module';
 import { SelfServiceModule } from './self-service/self-service.module';
 import { ReportsModule } from './reports/reports.module';
+import { DriveModule } from './drive/drive.module';
+import { DriveItem } from './entities/drive-item.entity';
+import { DriveShare } from './entities/drive-share.entity';
 import { LocalChurch } from './entities/local-church.entity';
 import { WebEntry } from './entities/web-entry.entity';
 import { WebMessage } from './entities/web-message.entity';
@@ -95,6 +98,8 @@ import { PermissionGuard } from './common/guards/permission.guard';
           CustomRole,
           WebEntry,
           LocalChurch,
+          DriveItem,
+          DriveShare,
           WebMessage,
         ],
         // Auto-sync keeps the schema in step with the entities. Turn it off (DB_SYNCHRONIZE=false)
@@ -130,6 +135,7 @@ import { PermissionGuard } from './common/guards/permission.guard';
     LocalChurchesModule,
     SelfServiceModule,
     ReportsModule,
+    DriveModule,
   ],
   providers: [
     // Every route needs a valid login unless marked @Public(), then passes the

@@ -88,6 +88,13 @@ export class PeopleService {
     if (fields.phone && p.phone) dto[fields.phone] = p.phone;
   }
 
+  /** Where one account sits in the church, filling presbytery and parish from its community or parish. */
+  async placeOf(userId: string) {
+    const user = await this.users.findOne({ where: { id: userId }, select: PERSON_FIELDS });
+    if (!user) return null;
+    return (await this.placed([user]))[0];
+  }
+
   /** Accounts by id, for showing linked leaders. */
   async byIds(ids: string[]) {
     return ids.length ? this.users.find({ where: { id: In(ids) }, select: PERSON_FIELDS }) : [];
